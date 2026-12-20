@@ -193,6 +193,8 @@ test('completes PR sets', async () => {
     const detail = await getWorkoutDetail(workout.id);
     expect(detail?.exercises[0].sets[0].completed).toBe(true);
   });
+  // The badge must survive the post-completion refresh, which reads active-workout records.
+  await waitFor(() => expect(active.getByText('PR')).toBeTruthy());
 });
 
 test('renders fields from the workout exercise snapshot', async () => {

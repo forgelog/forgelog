@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -17,6 +18,7 @@ class WorkoutMailboxSyncCoordinator(
     private val readPeerMailbox: suspend () -> String?,
     private val publishMailbox: suspend (WorkoutMailbox) -> Unit,
     private val logWarning: (String, Throwable) -> Unit,
+    private val observeRetryDelayMs: Long = 5_000,
 ) {
     private val started = AtomicBoolean(false)
     private val publishSignals = Channel<Unit>(Channel.CONFLATED)
@@ -26,11 +28,7 @@ class WorkoutMailboxSyncCoordinator(
         return scope.launch {
             recoverPeerMailbox()
             coroutineScope {
-                launch {
-                    desiredMailboxes.distinctUntilChanged().collect {
-                        publishSignals.trySend(Unit)
-                    }
-                }
+                launch { observeDesiredMailboxes() }
                 for (signal in publishSignals) {
                     publishDesiredMailbox()
                 }
@@ -43,6 +41,23 @@ class WorkoutMailboxSyncCoordinator(
 
     fun requestPublish() {
         publishSignals.trySend(Unit)
+    }
+
+    // A read failure must not end the coordinator: keep re-subscribing so later
+    // finishes and edits are still published without a process restart.
+    private suspend fun observeDesiredMailboxes() {
+        while (true) {
+            try {
+                desiredMailboxes.distinctUntilChanged().collect {
+                    publishSignals.trySend(Unit)
+                }
+                return
+            } catch (error: Exception) {
+                error.rethrowIfCancellation()
+                logWarning("Could not observe watch workout mailbox", error)
+                delay(observeRetryDelayMs)
+            }
+        }
     }
 
     private suspend fun recoverPeerMailbox() {

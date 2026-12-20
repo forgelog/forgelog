@@ -165,6 +165,63 @@ async function reconcileCandidate(
   };
 }
 
+type FinishedCandidateIdentity = {
+  workout_id: string;
+  started_at_ms: number;
+  changed_at_ms: number;
+};
+
+function isNonNegativeInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+}
+
+// Enough of a finished watch candidate to acknowledge it, even when the rest is unusable.
+function finishedCandidateIdentity(rawMailbox: unknown): FinishedCandidateIdentity | null {
+  if (!rawMailbox || typeof rawMailbox !== 'object' || Array.isArray(rawMailbox)) return null;
+  const mailbox = rawMailbox as Record<string, unknown>;
+  if (mailbox.protocol_version !== 1 || mailbox.watch_receipt !== null) return null;
+  const candidate = mailbox.candidate;
+  if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return null;
+  const { workout_id, started_at_ms, changed_at_ms, state } = candidate as Record<string, unknown>;
+  if (typeof workout_id !== 'string' || workout_id.length === 0) return null;
+  if (!isNonNegativeInteger(started_at_ms) || !isNonNegativeInteger(changed_at_ms)) return null;
+  if (!state || typeof state !== 'object' || (state as Record<string, unknown>).kind !== 'finished') {
+    return null;
+  }
+  return { workout_id, started_at_ms, changed_at_ms };
+}
+
+async function quarantineFinishedCandidate(
+  db: DatabaseExecutor,
+  rawMailbox: unknown,
+  reason: string,
+  nowMs: number
+): Promise<boolean> {
+  const identity = finishedCandidateIdentity(rawMailbox);
+  if (!identity) return false;
+  await db.runAsync(
+    `INSERT INTO rejected_watch_workouts
+       (workout_id, started_at_ms, changed_at_ms, received_at_ms, reason, candidate_json)
+     VALUES ($workout_id, $started_at_ms, $changed_at_ms, $received_at_ms, $reason, $candidate)
+     ON CONFLICT(workout_id, started_at_ms, changed_at_ms) DO NOTHING`,
+    {
+      $workout_id: identity.workout_id,
+      $started_at_ms: identity.started_at_ms,
+      $changed_at_ms: identity.changed_at_ms,
+      $received_at_ms: nowMs,
+      $reason: reason,
+      $candidate: JSON.stringify((rawMailbox as Record<string, unknown>).candidate),
+    }
+  );
+  await storePendingReceipt(db, {
+    workout_id: identity.workout_id,
+    watch_started_at_ms: identity.started_at_ms,
+    watch_changed_at_ms: identity.changed_at_ms,
+  });
+  await setPhoneTransportIntent(db, (await getDesiredPhoneMailbox(db)).candidate);
+  return true;
+}
+
 export async function applyWatchWorkoutMailbox(
   db: DatabaseExecutor,
   rawMailbox: unknown,
@@ -172,7 +229,7 @@ export async function applyWatchWorkoutMailbox(
 ): Promise<boolean> {
   const known = await listAuthoredWorkoutReplicas(db);
   const mailbox = validateWorkoutMailbox('watch', rawMailbox, known);
-  if (!mailbox) return false;
+  if (!mailbox) return quarantineFinishedCandidate(db, rawMailbox, 'invalid', nowMs);
 
   let receipt = discardStaleReceipt(await loadPendingReceipt(db), mailbox, rawMailbox);
 
@@ -180,16 +237,25 @@ export async function applyWatchWorkoutMailbox(
   let transportIntent = desiredBefore.candidate;
   const incomingReplica = mailbox.candidate;
   if (incomingReplica) {
-    const reconciled = await reconcileCandidate(
-      db,
-      known,
-      incomingReplica,
-      transportIntent,
-      receipt,
-      nowMs
-    );
-    receipt = reconciled.receipt;
-    transportIntent = reconciled.transportIntent;
+    await db.runAsync('SAVEPOINT apply_watch_candidate');
+    try {
+      const reconciled = await reconcileCandidate(
+        db,
+        known,
+        incomingReplica,
+        transportIntent,
+        receipt,
+        nowMs
+      );
+      await db.runAsync('RELEASE apply_watch_candidate');
+      receipt = reconciled.receipt;
+      transportIntent = reconciled.transportIntent;
+    } catch (error) {
+      await db.runAsync('ROLLBACK TO apply_watch_candidate');
+      await db.runAsync('RELEASE apply_watch_candidate');
+      if (await quarantineFinishedCandidate(db, rawMailbox, 'unwritable', nowMs)) return true;
+      throw error;
+    }
   }
 
   await storePendingReceipt(db, receipt);

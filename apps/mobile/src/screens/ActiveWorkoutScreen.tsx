@@ -938,7 +938,7 @@ async function refreshPrSetIds(
   workoutId: string,
   setIds: (ids: Set<string>) => void
 ): Promise<void> {
-  setIds(eventSetIds(await mobileStore.records.getEventsForWorkout(workoutId)));
+  setIds(eventSetIds(await getActiveWorkoutRecordEvents(workoutId)));
 }
 
 const styles = StyleSheet.create({
