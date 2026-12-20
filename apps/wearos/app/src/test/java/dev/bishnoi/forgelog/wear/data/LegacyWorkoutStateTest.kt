@@ -3,6 +3,7 @@ package dev.bishnoi.forgelog.wear.data
 import dev.bishnoi.forgelog.wear.sync.WorkoutReplicaState
 import dev.bishnoi.forgelog.wear.sync.WorkoutWriter
 import java.io.ByteArrayInputStream
+import java.time.Instant
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -93,8 +94,22 @@ class LegacyWorkoutStateTest {
     }
 
     @Test
+    fun `repeated upgrades of the same file produce identical stamps`() {
+        val first = requireNotNull(upgradeLegacyWorkoutState(legacyJson))
+        Thread.sleep(5)
+        val second = requireNotNull(upgradeLegacyWorkoutState(legacyJson))
+
+        assertEquals(first, second)
+        // Stamp comes from the latest completed set, not the upgrade time.
+        assertEquals(
+            Instant.parse("2026-07-20T10:05:00Z").toEpochMilli(),
+            first.transportIntent?.changedAtMs,
+        )
+    }
+
+    @Test
     fun `non legacy input is not upgraded`() {
-        assertNull(upgradeLegacyWorkoutState("not-json", nowMs = 0))
-        assertNull(upgradeLegacyWorkoutState("{\"formatVersion\":99}", nowMs = 0))
+        assertNull(upgradeLegacyWorkoutState("not-json"))
+        assertNull(upgradeLegacyWorkoutState("{\"formatVersion\":99}"))
     }
 }

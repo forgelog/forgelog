@@ -32,8 +32,13 @@ private const val UNKNOWN_EXERCISE_NAME = "Exercise"
  * Converts the pre-mailbox (format 1) watch workout state into format 2, so
  * upgrading the watch keeps an in-progress workout and every finished workout
  * still waiting to reach the phone. Returns null when [json] is not format 1.
+ *
+ * The result depends only on [json]. DataStore does not write the converted
+ * state back until the next edit, so the same file may be converted on several
+ * launches; deriving every stamp from workout data keeps those conversions
+ * identical instead of publishing a newer stamp each launch.
  */
-internal fun upgradeLegacyWorkoutState(json: String, nowMs: Long): WorkoutState? {
+internal fun upgradeLegacyWorkoutState(json: String): WorkoutState? {
     val legacy = try {
         syncJson.decodeFromString(LegacyWorkoutStateV1.serializer(), json)
     } catch (_: IllegalArgumentException) {
@@ -44,7 +49,7 @@ internal fun upgradeLegacyWorkoutState(json: String, nowMs: Long): WorkoutState?
     val finished = legacy.pendingUploads.map { it.toFinishedReplica() }
     val active = legacy.activeWorkout
         ?.takeUnless { workout -> finished.any { it.workoutId == workout.id } }
-        ?.toActiveReplica(nowMs)
+        ?.toActiveReplica()
     val resolved = (finished + listOfNotNull(active))
         .map { AuthoredWorkoutReplica(WorkoutWriter.WATCH, it) }
         .sortedWith(compareBy({ it.replica.startedAtMs }, { it.replica.workoutId }))
@@ -70,9 +75,12 @@ internal fun upgradeLegacyWorkoutState(json: String, nowMs: Long): WorkoutState?
 private fun parseEpochMs(iso: String?): Long? =
     iso?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }?.takeIf { it >= 0 }
 
-private fun LegacyActiveWorkoutV1.toActiveReplica(nowMs: Long): WorkoutReplica {
-    val startedAtMs = parseEpochMs(startedAt) ?: nowMs
-    val changedAtMs = maxOf(nowMs, startedAtMs)
+private fun LegacyActiveWorkoutV1.toActiveReplica(): WorkoutReplica {
+    val completedAtMs = exercises.flatMap { it.sets }.mapNotNull { set ->
+        set.completedAt.takeIf { set.completed }?.let(::parseEpochMs)
+    }
+    val startedAtMs = parseEpochMs(startedAt) ?: completedAtMs.minOrNull() ?: 0L
+    val changedAtMs = maxOf(startedAtMs, completedAtMs.maxOrNull() ?: startedAtMs)
     val stamp = EntryVersion(changedAtMs, WorkoutWriter.WATCH)
     return WorkoutReplica(
         workoutId = id,

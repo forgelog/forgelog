@@ -48,5 +48,5 @@ val WorkoutStateSerializer: Serializer<WorkoutState> =
         defaultValue = WorkoutState(),
         serializer = WorkoutState.serializer(),
         isSupported = { it.formatVersion == WORKOUT_STATE_FORMAT_VERSION },
-        upgradeLegacy = { upgradeLegacyWorkoutState(it, System.currentTimeMillis()) },
+        upgradeLegacy = ::upgradeLegacyWorkoutState,
     )
