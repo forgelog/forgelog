@@ -49,7 +49,7 @@ internal fun upgradeLegacyWorkoutState(json: String): WorkoutState? {
     val finished = legacy.pendingUploads.map { it.toFinishedReplica() }
     val active = legacy.activeWorkout
         ?.takeUnless { workout -> finished.any { it.workoutId == workout.id } }
-        ?.toActiveReplica()
+        ?.toActiveReplica(startsAfterMs = finished.maxOfOrNull { it.startedAtMs })
     val resolved = (finished + listOfNotNull(active))
         .map { AuthoredWorkoutReplica(WorkoutWriter.WATCH, it) }
         .sortedWith(compareBy({ it.replica.startedAtMs }, { it.replica.workoutId }))
@@ -75,11 +75,15 @@ internal fun upgradeLegacyWorkoutState(json: String): WorkoutState? {
 private fun parseEpochMs(iso: String?): Long? =
     iso?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }?.takeIf { it >= 0 }
 
-private fun LegacyActiveWorkoutV1.toActiveReplica(): WorkoutReplica {
+// [startsAfterMs] is the newest queued finished workout's start. The active
+// workout must be the newest generation to stay current and resumable, which a
+// backward clock change during format 1 could have broken.
+private fun LegacyActiveWorkoutV1.toActiveReplica(startsAfterMs: Long?): WorkoutReplica {
     val completedAtMs = exercises.flatMap { it.sets }.mapNotNull { set ->
         set.completedAt.takeIf { set.completed }?.let(::parseEpochMs)
     }
-    val startedAtMs = parseEpochMs(startedAt) ?: completedAtMs.minOrNull() ?: 0L
+    val recordedStartMs = parseEpochMs(startedAt) ?: completedAtMs.minOrNull() ?: 0L
+    val startedAtMs = maxOf(recordedStartMs, startsAfterMs?.plus(1) ?: recordedStartMs)
     val changedAtMs = maxOf(startedAtMs, completedAtMs.maxOrNull() ?: startedAtMs)
     val stamp = EntryVersion(changedAtMs, WorkoutWriter.WATCH)
     return WorkoutReplica(

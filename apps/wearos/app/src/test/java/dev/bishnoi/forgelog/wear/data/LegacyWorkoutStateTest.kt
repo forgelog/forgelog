@@ -108,6 +108,20 @@ class LegacyWorkoutStateTest {
     }
 
     @Test
+    fun `active workout stays current when a queued finished workout started later`() {
+        // Clock moved backward: the queued finish started after the active workout.
+        val skewed = legacyJson.replace("2026-07-19T09:00:00Z", "2026-07-21T09:00:00Z")
+            .replace("2026-07-19T10:00:00Z", "2026-07-21T10:00:00Z")
+        val state = requireNotNull(upgradeLegacyWorkoutState(skewed))
+
+        assertEquals("active-1", state.activeWorkout?.id)
+        val finishedStart = state.pendingFinished.single().startedAtMs
+        assertEquals(finishedStart + 1, state.transportIntent?.startedAtMs)
+        assertEquals("finished-1", state.desiredMailbox.candidate?.workoutId)
+        assertEquals(state, upgradeLegacyWorkoutState(skewed))
+    }
+
+    @Test
     fun `non legacy input is not upgraded`() {
         assertNull(upgradeLegacyWorkoutState("not-json"))
         assertNull(upgradeLegacyWorkoutState("{\"formatVersion\":99}"))
