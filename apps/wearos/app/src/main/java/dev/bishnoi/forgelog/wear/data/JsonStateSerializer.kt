@@ -37,9 +37,11 @@ private class JsonStateSerializer<T>(
 }
 
 val ReferenceStateSerializer: Serializer<ReferenceState> =
-    JsonStateSerializer(ReferenceState(), ReferenceState.serializer()) {
-        it.formatVersion == REFERENCE_STATE_FORMAT_VERSION
-    }
+    JsonStateSerializer(
+        defaultValue = ReferenceState(),
+        serializer = ReferenceState.serializer(),
+        isSupported = { it.formatVersion == REFERENCE_STATE_FORMAT_VERSION },
+    )
 
 val WorkoutStateSerializer: Serializer<WorkoutState> =
     JsonStateSerializer(
