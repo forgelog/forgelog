@@ -12,14 +12,18 @@ private class JsonStateSerializer<T>(
     override val defaultValue: T,
     private val serializer: KSerializer<T>,
     private val isSupported: (T) -> Boolean,
+    private val upgradeLegacy: (String) -> T? = { null },
 ) : Serializer<T> {
     override suspend fun readFrom(input: InputStream): T {
+        val text = input.bufferedReader(Charsets.UTF_8).readText()
         val state = try {
-            syncJson.decodeFromString(serializer, input.bufferedReader(Charsets.UTF_8).readText())
+            syncJson.decodeFromString(serializer, text)
         } catch (error: SerializationException) {
+            upgradeLegacy(text)?.let { return it }
             throw CorruptionException("Unable to decode JSON state", error)
         }
         if (!isSupported(state)) {
+            upgradeLegacy(text)?.let { return it }
             throw CorruptionException("Unsupported JSON state format")
         }
         return state
@@ -38,6 +42,9 @@ val ReferenceStateSerializer: Serializer<ReferenceState> =
     }
 
 val WorkoutStateSerializer: Serializer<WorkoutState> =
-    JsonStateSerializer(WorkoutState(), WorkoutState.serializer()) {
-        it.formatVersion == WORKOUT_STATE_FORMAT_VERSION
-    }
+    JsonStateSerializer(
+        defaultValue = WorkoutState(),
+        serializer = WorkoutState.serializer(),
+        isSupported = { it.formatVersion == WORKOUT_STATE_FORMAT_VERSION },
+        upgradeLegacy = { upgradeLegacyWorkoutState(it, System.currentTimeMillis()) },
+    )

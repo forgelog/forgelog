@@ -28,7 +28,7 @@ class WearStoreProvider private constructor(context: Context) {
     private val workoutStore = DataStoreFactory.create(
         serializer = WorkoutStateSerializer,
         corruptionHandler = ReplaceFileCorruptionHandler { error ->
-            Log.w(TAG, "Resetting incompatible workout state for mailbox cutover", error)
+            Log.w(TAG, "Resetting unreadable workout state", error)
             WorkoutState()
         },
         scope = scope,
