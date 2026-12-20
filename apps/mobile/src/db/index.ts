@@ -1,6 +1,8 @@
 import * as SQLite from 'expo-sqlite';
 
+import { convertLegacyActiveWorkoutInDb } from './legacyActiveWorkout';
 import { backfillPersonalRecordState } from './personalRecordState';
+import { recomputeActiveRecordOverlay } from './repositories/workoutReplicas';
 import { SCHEMA_SQL } from './schema';
 import { seedExercises } from './seed';
 
@@ -130,12 +132,16 @@ const MIGRATIONS: readonly Migration[] = [
           alerted_types_json  TEXT NOT NULL DEFAULT '{}',
           record_events_json  TEXT NOT NULL DEFAULT '[]'
         );
-
+      `);
+      // Keep an in-progress workout across the cutover before dropping legacy rows.
+      const convertedWorkoutId = await convertLegacyActiveWorkoutInDb(db);
+      await db.execAsync(`
         DELETE FROM personal_record_events;
         DELETE FROM personal_records;
         DELETE FROM workouts WHERE ended_at IS NULL;
       `);
       await backfillPersonalRecordState(db);
+      if (convertedWorkoutId) await recomputeActiveRecordOverlay(db, convertedWorkoutId);
     },
   },
   {
@@ -146,6 +152,24 @@ const MIGRATIONS: readonly Migration[] = [
           workout_id    TEXT PRIMARY KEY,
           name_override TEXT,
           deleted       INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1))
+        );
+      `);
+    },
+  },
+  {
+    version: 6,
+    up: async (db) => {
+      // Finished watch workouts the phone could not accept. They are kept here
+      // and acknowledged, so one bad payload cannot block the watch's queue.
+      await db.execAsync(`
+        CREATE TABLE rejected_watch_workouts (
+          workout_id     TEXT NOT NULL,
+          started_at_ms  INTEGER NOT NULL,
+          changed_at_ms  INTEGER NOT NULL,
+          received_at_ms INTEGER NOT NULL,
+          reason         TEXT NOT NULL,
+          candidate_json TEXT NOT NULL,
+          PRIMARY KEY (workout_id, started_at_ms, changed_at_ms)
         );
       `);
     },
@@ -166,20 +190,35 @@ export function resetDbForTests(): void {
 async function openAndMigrate(): Promise<SQLite.SQLiteDatabase> {
   const db = await SQLite.openDatabaseAsync(DB_NAME);
   await db.execAsync('PRAGMA foreign_keys = ON;');
+  await runMigrations(db);
+  await seedExercises(db);
+  return db;
+}
 
+async function runMigrations(
+  db: SQLite.SQLiteDatabase,
+  targetVersion = Number.POSITIVE_INFINITY
+): Promise<void> {
   const versionRow = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version;');
   const currentVersion = versionRow?.user_version ?? 0;
 
   for (const migration of MIGRATIONS) {
-    if (migration.version <= currentVersion) continue;
+    if (migration.version <= currentVersion || migration.version > targetVersion) continue;
 
     await db.withExclusiveTransactionAsync(async (transaction) => {
       await migration.up(transaction);
       await transaction.execAsync(`PRAGMA user_version = ${migration.version};`);
     });
   }
+}
 
+/** Opens a fresh database migrated only up to `targetVersion`, for upgrade-path tests. */
+export async function openDbAtVersionForTests(
+  targetVersion: number
+): Promise<{ db: SQLite.SQLiteDatabase; migrateToLatest: () => Promise<void> }> {
+  const db = await SQLite.openDatabaseAsync(DB_NAME);
+  await db.execAsync('PRAGMA foreign_keys = ON;');
+  await runMigrations(db, targetVersion);
   await seedExercises(db);
-
-  return db;
+  return { db, migrateToLatest: () => runMigrations(db) };
 }

@@ -310,3 +310,86 @@ test('a later winning finish replaces the normalized history tree as one snapsho
     )
   ).toEqual([{ id: 'second-set' }]);
 });
+
+function finishedWatchWorkout(
+  workoutId: string,
+  startedAtMs: number,
+  endedAtMs: number,
+  name: string
+): WorkoutReplica {
+  return {
+    workout_id: workoutId,
+    started_at_ms: startedAtMs,
+    changed_at_ms: Math.max(startedAtMs, endedAtMs),
+    state: {
+      kind: 'finished',
+      ended_at_ms: endedAtMs,
+      workout: {
+        routine_id: null,
+        routine_structure_version: null,
+        name,
+        notes: null,
+        bodyweight_kg: null,
+        exercises: [],
+      },
+    },
+  };
+}
+
+async function rejectedWatchWorkouts(db: Awaited<ReturnType<typeof getDb>>) {
+  return db.getAllAsync<{ workout_id: string; reason: string }>(
+    'SELECT workout_id, reason FROM rejected_watch_workouts ORDER BY workout_id'
+  );
+}
+
+test('an invalid finished watch workout is kept and acknowledged so later ones still sync', async () => {
+  const db = await getDb();
+  const phoneWorkout = await startActiveWorkoutReplica(db, { name: 'Phone', nowMs: 1000 });
+  const invalid = finishedWatchWorkout('watch-bad', 2000, 1500, 'Ends before it starts');
+
+  await expect(applyWatchWorkoutMailbox(db, watchMailbox(invalid), 3000)).resolves.toBe(true);
+
+  expect(await rejectedWatchWorkouts(db)).toEqual([{ workout_id: 'watch-bad', reason: 'invalid' }]);
+  expect(await getDesiredPhoneMailbox(db)).toMatchObject({
+    candidate: { workout_id: phoneWorkout.id },
+    watch_receipt: {
+      workout_id: 'watch-bad',
+      watch_started_at_ms: 2000,
+      watch_changed_at_ms: 2000,
+    },
+  });
+  expect((await listAuthoredWorkoutReplicas(db)).map((r) => r.replica.workout_id)).toEqual([
+    phoneWorkout.id,
+  ]);
+
+  const next = finishedWatchWorkout('watch-good', 500, 900, 'Next watch workout');
+  await expect(applyWatchWorkoutMailbox(db, watchMailbox(next), 3001)).resolves.toBe(true);
+  expect((await getDesiredPhoneMailbox(db)).watch_receipt?.workout_id).toBe('watch-good');
+  await expect(getWorkoutDetailFromReplica(db, 'watch-good')).resolves.toMatchObject({
+    name: 'Next watch workout',
+  });
+});
+
+test('a finished watch workout that fails to write is rolled back, kept and acknowledged', async () => {
+  const db = await getDb();
+  await db.execAsync(`
+    CREATE TRIGGER reject_watch_projection BEFORE INSERT ON workouts
+    WHEN NEW.id = 'watch-unwritable'
+    BEGIN
+      SELECT RAISE(ABORT, 'simulated projection failure');
+    END;
+  `);
+  const finished = finishedWatchWorkout('watch-unwritable', 1000, 1100, 'Unwritable');
+
+  await expect(applyWatchWorkoutMailbox(db, watchMailbox(finished), 1200)).resolves.toBe(true);
+
+  expect(await rejectedWatchWorkouts(db)).toEqual([
+    { workout_id: 'watch-unwritable', reason: 'unwritable' },
+  ]);
+  expect(await listAuthoredWorkoutReplicas(db)).toEqual([]);
+  expect((await getDesiredPhoneMailbox(db)).watch_receipt).toEqual({
+    workout_id: 'watch-unwritable',
+    watch_started_at_ms: 1000,
+    watch_changed_at_ms: 1100,
+  });
+});
