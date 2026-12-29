@@ -75,7 +75,7 @@ class WearSyncService(
     /** Serialises snapshot publishes, so an older snapshot never lands after a newer one. */
     private val snapshotLock = Mutex()
 
-    /** The last snapshot handed to the transport. Guarded by [snapshotLock]. */
+    /** The snapshot the watch is known to have, or null when unsure. Guarded by [snapshotLock]. */
     private var lastPublishedSnapshot: String? = null
 
     /** Wires the local publish signal (once) and refreshes from the watch. Returns immediately. */
@@ -234,6 +234,8 @@ class WearSyncService(
     private suspend fun publishSnapshot(onlyIfChanged: Boolean) = snapshotLock.withLock {
         val json = store.getSnapshot().toJsonString()
         if (onlyIfChanged && json == lastPublishedSnapshot) return@withLock
+        // Unknown until the send returns: one that is cancelled or times out may still go through.
+        lastPublishedSnapshot = null
         try {
             transport.publishSnapshot(json)
             lastPublishedSnapshot = json

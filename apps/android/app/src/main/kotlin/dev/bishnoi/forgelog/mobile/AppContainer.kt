@@ -17,6 +17,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onSubscription
 import dev.bishnoi.forgelog.core.db.ThemeMode as StoredThemeMode
 
 /** Hand-wired dependencies. Creating it starts opening the database on a background thread. */
@@ -51,7 +52,8 @@ class AppContainer(
         transport = transport,
         signal = services.mailboxSignal,
         scope = scope,
-        databaseChanges = flow { emitAll(services.store().changes) },
+        // The extra first emission covers a write made between the start-up snapshot and subscribing.
+        databaseChanges = flow { emitAll(services.store().changes.onSubscription { emit(Unit) }) },
     )
 
     private val uiStartedBefore = AtomicBoolean(false)

@@ -38,6 +38,7 @@ class AppContainerWearSyncTest {
     @Test
     fun `each later start refreshes the mailbox and does not republish the snapshot`() {
         container.onUiStarted()
+        awaitBackground { transport.snapshotPublished.receive() }
         awaitBackground { transport.mailboxPublished.receive() }
 
         container.onUiStarted()

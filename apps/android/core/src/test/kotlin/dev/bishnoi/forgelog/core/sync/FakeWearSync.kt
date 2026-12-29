@@ -28,7 +28,11 @@ class FakeTransport : WearSyncTransport {
     var inFlight = 0
     var maxInFlight = 0
 
+    /** When set, every snapshot publish suspends until it completes. */
+    var snapshotGate: CompletableDeferred<Unit>? = null
+
     override suspend fun publishSnapshot(json: String) {
+        snapshotGate?.await()
         publishFailure?.let { throw it }
         publishedSnapshots += json
     }

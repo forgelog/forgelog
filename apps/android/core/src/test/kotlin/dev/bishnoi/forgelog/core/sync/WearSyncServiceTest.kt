@@ -435,4 +435,26 @@ class WearSyncServiceTest {
 
         assertEquals(emptyList(), uncaught)
     }
+
+    @Test
+    fun `going back to the last confirmed snapshot after a cancelled send still sends it`() = runTest {
+        val service = service()
+        service.start()
+        advanceUntilIdle()
+        store.snapshot = snapshotNamed("old")
+        service.publishSyncSnapshot()
+        // This one hangs in the transport and is cancelled by the next write; it may have arrived.
+        transport.snapshotGate = CompletableDeferred()
+        store.snapshot = snapshotNamed("new")
+        changes.emit(Unit)
+        advanceTimeBy(1500)
+        store.snapshot = snapshotNamed("old")
+        changes.emit(Unit)
+        advanceTimeBy(500)
+        transport.snapshotGate = null
+        advanceUntilIdle()
+
+        assertEquals(2, transport.publishedSnapshots.size)
+        assertTrue(transport.publishedSnapshots.last().contains("old"))
+    }
 }
