@@ -18,7 +18,7 @@ java {
 }
 
 // Contract fixtures and the sync schema live in data/contracts and are shared with the
-// React Native and Wear OS suites; reference them in place, never copy them.
+// Wear OS suite; reference them in place, never copy them.
 sourceSets {
     test {
         resources.srcDir(rootProject.file("../../data/contracts"))
@@ -28,7 +28,7 @@ sourceSets {
 // The routine-template test checks template exercises against the seeded catalog. Pull just
 // that one file into the test classpath at build time (no checked-in copy).
 tasks.processTestResources {
-    from(rootProject.file("../mobile/src/db")) {
+    from(rootProject.file("app/src/main/assets")) {
         include("exercises.seed.json")
     }
 }
@@ -45,9 +45,4 @@ dependencies {
     testImplementation(libs.kotlin.test)
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.kotlinx.coroutines.test)
-}
-
-// The schema-parity test extracts the SQL text straight from the React Native sources.
-tasks.test {
-    systemProperty("forgelog.mobileSrc", rootProject.file("../mobile/src").absolutePath)
 }

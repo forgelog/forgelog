@@ -5,7 +5,7 @@ import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** Port of apps/mobile/src/sync/__tests__/contractSchema.test.ts (Ajv replaced by [ContractShapes]). */
+/** The shared contract fixtures against [ContractShapes]. */
 class WorkoutMailboxContractTest {
     private fun fixture(name: String) = Resources.json("fixtures/$name")
 

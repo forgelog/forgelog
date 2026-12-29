@@ -36,13 +36,13 @@ fun estimatedOneRepMax(weight: Double, reps: Int): Double? =
     oneRepMaxPercentages[reps]?.let { percentage -> weight / percentage }
 
 /**
- * Ports apps/mobile/src/domain/records.ts computeRecords: only produces record
+ * Same rules as the phone's record computation (apps/android core/domain): only produces record
  * types that have data, so reps-only exercises never get a weight-based PR.
  */
 /**
  * The watch doesn't have the phone's full logged_sets history, only the
  * synced personal-record baseline — so instead of recomputing over all
- * sets (like apps/mobile/src/db/repositories/personalRecords.ts does), a
+ * sets (like the phone does), a
  * single just-completed set's candidate values are compared directly against
  * that baseline. A record type with no synced baseline is a silent local
  * baseline on the watch, matching the phone's first-occurrence behavior.

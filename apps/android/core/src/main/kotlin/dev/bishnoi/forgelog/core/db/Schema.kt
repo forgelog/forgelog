@@ -1,7 +1,7 @@
 package dev.bishnoi.forgelog.core.db
 
 /**
- * Immutable initial SQLite schema for migration 1 (verbatim from apps/mobile/src/db/schema.ts).
+ * Immutable initial SQLite schema for migration 1 (verbatim from the released React Native app).
  * Add later schema changes as new migrations in [Migrations], never by editing this text:
  * existing databases created by the React Native app carry exactly this SQL in sqlite_master.
  */

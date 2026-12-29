@@ -1,6 +1,6 @@
 package dev.bishnoi.forgelog.core.db
 
-// SQL below is verbatim from apps/mobile/src/db/index.ts: databases created by the React Native app
+// SQL below is verbatim from the released React Native app: databases it created
 // store this exact text in sqlite_master, and the upgrade tests compare against it.
 
 internal const val MIGRATION_2_SQL: String = """

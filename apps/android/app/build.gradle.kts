@@ -8,7 +8,7 @@ plugins {
 }
 
 android {
-    // Same id as the React Native app (and the Wear OS companion): the Data Layer API needs
+    // Same id as the released app (and the Wear OS companion): the Data Layer API needs
     // an identical package name and signing certificate on phone and watch.
     namespace = "dev.bishnoi.forgelog.mobile"
     compileSdk = 36
@@ -17,9 +17,10 @@ android {
         applicationId = "dev.bishnoi.forgelog.mobile"
         minSdk = 24
         targetSdk = 36
-        // Same as apps/mobile/app.json (android.versionCode / version).
-        versionCode = 361000105
-        versionName = "0.1.5"
+        // Scheme: [targetSdk:2][formFactor:1][version:6], see apps/wearos/app/build.gradle.kts. Phones are
+        // form factor 1. The Release workflow names the GitHub release after versionName.
+        versionCode = 361000200
+        versionName = "0.2.0"
 
         androidResources.localeFilters += "en"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -90,33 +91,6 @@ composeCompiler {
     // Treat the immutable domain models in :core and the read-only collection interfaces as
     // stable so composables taking them skip recomposition.
     stabilityConfigurationFiles.add(layout.projectDirectory.file("stability_config.conf"))
-}
-
-/** Packages the exercise catalog straight from the shared source file, so there is no second copy. */
-abstract class ExerciseCatalogAssets : DefaultTask() {
-    @get:InputFile
-    @get:PathSensitive(PathSensitivity.NONE)
-    abstract val catalog: RegularFileProperty
-
-    @get:OutputDirectory
-    abstract val outputDir: DirectoryProperty
-
-    @TaskAction
-    fun copy() {
-        catalog.get().asFile.copyTo(outputDir.file("exercises.seed.json").get().asFile, overwrite = true)
-    }
-}
-
-val exerciseCatalogAssets = tasks.register<ExerciseCatalogAssets>("exerciseCatalogAssets") {
-    group = "forgelog"
-    description = "Copies the shared exercise catalog into the generated app assets."
-    catalog.set(rootProject.layout.projectDirectory.file("../mobile/src/db/exercises.seed.json"))
-}
-
-androidComponents {
-    onVariants { variant ->
-        variant.sources.assets?.addGeneratedSourceDirectory(exerciseCatalogAssets, ExerciseCatalogAssets::outputDir)
-    }
 }
 
 dependencies {

@@ -1,13 +1,13 @@
 name: Android
 
 on:
+  schedule:
+    - cron: '17 2 * * *'
   push:
     branches: [main]
   pull_request:
     paths:
       - 'apps/android/**'
-      # Packaged into the app and compared against in tests.
-      - 'apps/mobile/src/db/exercises.seed.json'
       - 'data/contracts/**'
       - '.github/workflows/android.yml'
 
@@ -37,12 +37,218 @@ jobs:
       - name: Unit and screen tests
         run: ./gradlew :core:test :app:testDebugUnitTest --continue
 
-      - name: Build minified release APK
-        run: ./gradlew :app:assembleRelease
-
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: android-test-reports
           path: apps/android/*/build/reports/tests/
+
+  build-debug-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: test
+    defaults:
+      run:
+        working-directory: apps/android
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d # v4.2.0
+
+      - uses: gradle/actions/setup-gradle@3f131e8634966bd73d06cc69884922b02e6faf92 # v6.2.0
+
+      - name: Build debug APK
+        run: ./gradlew :app:assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: forgelog-debug-apk
+          path: apps/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+  build-release-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: test
+    defaults:
+      run:
+        working-directory: apps/android
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d # v4.2.0
+
+      - uses: gradle/actions/setup-gradle@3f131e8634966bd73d06cc69884922b02e6faf92 # v6.2.0
+
+      # Pull requests from forks have no secrets; the build then signs with the debug key.
+      - name: Build release APK
+        env:
+          FORGELOG_RELEASE_KEYSTORE_BASE64: ${{ secrets.FORGELOG_RELEASE_KEYSTORE_BASE64 }}
+          FORGELOG_RELEASE_STORE_PASSWORD: ${{ secrets.FORGELOG_RELEASE_STORE_PASSWORD }}
+          FORGELOG_RELEASE_KEY_ALIAS: ${{ secrets.FORGELOG_RELEASE_KEY_ALIAS }}
+          FORGELOG_RELEASE_KEY_PASSWORD: ${{ secrets.FORGELOG_RELEASE_KEY_PASSWORD }}
+        run: |
+          if [ -n "${FORGELOG_RELEASE_KEYSTORE_BASE64:-}" ]; then
+            echo "$FORGELOG_RELEASE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            export FORGELOG_RELEASE_STORE_FILE="$RUNNER_TEMP/release.jks"
+          fi
+          ./gradlew :app:assembleRelease
+
+      - name: Upload APK
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: forgelog-release-apk
+          path: apps/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+
+  maestro-pr:
+    name: Maestro PR (${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    needs: build-release-apk
+    if: github.event_name != 'schedule'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: smoke
+            flows: apps/android/.maestro/smoke.yaml
+          - shard: workout-log
+            flows: apps/android/.maestro/workout-log.yaml
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d # v4.2.0
+
+      - name: Download release APK
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: forgelog-release-apk
+          path: artifacts/android-release
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run Maestro PR journeys
+        id: maestro-pr
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          script: |
+            adb install -r artifacts/android-release/app-release.apk
+            mkdir -p artifacts/maestro-pr/${{ matrix.shard }}
+            mise exec maestro -- maestro test --format JUNIT --output artifacts/maestro-pr/${{ matrix.shard }}/junit.xml --debug-output artifacts/maestro-pr/${{ matrix.shard }}/debug --test-output-dir artifacts/maestro-pr/${{ matrix.shard }}/test-output ${{ matrix.flows }}
+
+      - name: Upload Maestro PR failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: android-maestro-pr-${{ matrix.shard }}-failure
+          path: artifacts/maestro-pr/${{ matrix.shard }}/
+
+  maestro-nightly:
+    name: Maestro nightly (${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    needs: build-release-apk
+    if: github.event_name == 'schedule' || github.event_name == 'push'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: profile
+            flows: apps/android/.maestro/smoke.yaml apps/android/.maestro/first-launch-profile.yaml
+          - shard: routines
+            flows: apps/android/.maestro/routine-crud.yaml apps/android/.maestro/workout-recovery.yaml
+          - shard: workout-log
+            flows: apps/android/.maestro/workout-log.yaml
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d # v4.2.0
+
+      - name: Download release APK
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: forgelog-release-apk
+          path: artifacts/android-release
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run nightly Maestro journeys
+        id: maestro-nightly
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          script: |
+            adb install -r artifacts/android-release/app-release.apk
+            mkdir -p artifacts/maestro-nightly/${{ matrix.shard }}
+            mise exec maestro -- maestro test --format JUNIT --output artifacts/maestro-nightly/${{ matrix.shard }}/junit.xml --debug-output artifacts/maestro-nightly/${{ matrix.shard }}/debug --test-output-dir artifacts/maestro-nightly/${{ matrix.shard }}/test-output ${{ matrix.flows }}
+
+      - name: Upload nightly Maestro failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: android-maestro-nightly-${{ matrix.shard }}-failure
+          path: |
+            artifacts/maestro-nightly/${{ matrix.shard }}/
+
+  build-release-aab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: test
+    if: github.event_name == 'push'
+    defaults:
+      run:
+        working-directory: apps/android
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d # v4.2.0
+
+      - uses: gradle/actions/setup-gradle@3f131e8634966bd73d06cc69884922b02e6faf92 # v6.2.0
+
+      - name: Decode release keystore
+        env:
+          FORGELOG_RELEASE_KEYSTORE_BASE64: ${{ secrets.FORGELOG_RELEASE_KEYSTORE_BASE64 }}
+        run: echo "$FORGELOG_RELEASE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+
+      - name: Build release AAB
+        env:
+          FORGELOG_RELEASE_STORE_FILE: ${{ runner.temp }}/release.jks
+          FORGELOG_RELEASE_STORE_PASSWORD: ${{ secrets.FORGELOG_RELEASE_STORE_PASSWORD }}
+          FORGELOG_RELEASE_KEY_ALIAS: ${{ secrets.FORGELOG_RELEASE_KEY_ALIAS }}
+          FORGELOG_RELEASE_KEY_PASSWORD: ${{ secrets.FORGELOG_RELEASE_KEY_PASSWORD }}
+        run: ./gradlew :app:bundleRelease
+
+      - name: Upload AAB
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: forgelog-release-aab
+          path: apps/android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error

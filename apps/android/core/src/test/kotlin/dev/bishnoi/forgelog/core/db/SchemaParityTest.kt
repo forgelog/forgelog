@@ -10,54 +10,42 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Kotlin-only: a database built from the SQL text found in the React Native sources
- * (schema.ts and index.ts, extracted at test time) has the same sqlite_master as the Kotlin one.
+ * The schema of databases already on users' devices: `shipped-schema` holds the SQL of the released
+ * React Native app (up to version 6). Never edit those files. A later migration needs its own
+ * numbered script here.
  */
 class SchemaParityTest {
     @get:Rule val rule = StoreRule()
 
-    private val mobileSrc = File(System.getProperty("forgelog.mobileSrc") ?: error("forgelog.mobileSrc not set"))
-
-    private fun templateBodies(text: String): List<String> =
-        Regex("`([^`]*)`", RegexOption.DOT_MATCHES_ALL).findAll(text).map { it.groupValues[1] }.toList()
-
-    /** Exactly the SQL the TS migrations hand to `execAsync`, in order. */
-    private fun tsSchemaScripts(): List<String> {
-        val schema = File(mobileSrc, "db/schema.ts").readText()
-        val index = File(mobileSrc, "db/index.ts").readText()
-        val scripts = mutableListOf(templateBodies(schema.substringAfter("SCHEMA_SQL =")).first())
-        // Every `db.execAsync(\`...\`)` inside the migrations array, in source order. Skip ones
-        // that interpolate (PRAGMA user_version = ${...}).
-        val migrations = index.substringAfter("const migrations").substringBefore("let dbPromise")
-        for (match in Regex("db\\.execAsync\\(\\s*`([^`]*)`", RegexOption.DOT_MATCHES_ALL).findAll(migrations)) {
-            val body = match.groupValues[1]
-            if (!body.contains("\${")) scripts += body
-        }
-        return scripts
-    }
+    /** One file per script, in the order the migrations ran them. */
+    private fun shippedScripts(): List<String> = generateSequence(1) { it + 1 }
+        .map { javaClass.classLoader.getResource("shipped-schema/%02d.sql.txt".format(it)) }
+        .takeWhile { it != null }
+        .map { it!!.readText() }
+        .toList()
 
     private suspend fun masterOf(database: ForgeDatabase) = database.all(
         "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name",
     ) { listOf(it.text(0), it.text(1), it.text(2), it.textOrNull(3)?.replace(Regex("\\s+"), " ")) }
 
     @Test
-    fun `schema built from the TypeScript SQL matches the Kotlin sqlite_master`() = runBlocking {
-        val scripts = tsSchemaScripts()
+    fun `schema built from the shipped SQL matches the Kotlin sqlite_master`() = runBlocking {
+        val scripts = shippedScripts()
         assertTrue(scripts.size >= 6, "expected the initial schema plus migrations, found ${scripts.size}")
 
-        val reference = Files.createTempFile("forgelog-ts-schema", ".db").toFile()
-        val tsDb = ForgeDatabase.open(reference.path, DatabaseConfig(migrateTo = 0))
+        val reference = Files.createTempFile("forgelog-shipped-schema", ".db").toFile()
+        val shippedDb = ForgeDatabase.open(reference.path, DatabaseConfig(migrateTo = 0))
         try {
-            for (script in scripts) tsDb.exec(script)
+            for (script in scripts) shippedDb.exec(script)
             // Migration 4 also converts/backfills data, which does not change the schema; the
             // exercise seed is irrelevant to sqlite_master.
-            val ts = masterOf(tsDb)
+            val shipped = masterOf(shippedDb)
             val kotlin = masterOf(rule.store.database)
-            assertTrue(ts.isNotEmpty())
-            assertEquals(ts.map { it.take(3) }, kotlin.map { it.take(3) }, "object names differ")
-            assertEquals(ts, kotlin)
+            assertTrue(shipped.isNotEmpty())
+            assertEquals(shipped.map { it.take(3) }, kotlin.map { it.take(3) }, "object names differ")
+            assertEquals(shipped, kotlin)
         } finally {
-            tsDb.close()
+            shippedDb.close()
             for (suffix in listOf("", "-wal", "-shm", "-journal")) Files.deleteIfExists(File(reference.path + suffix).toPath())
         }
     }
