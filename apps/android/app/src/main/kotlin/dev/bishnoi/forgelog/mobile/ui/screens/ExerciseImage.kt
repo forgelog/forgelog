@@ -39,8 +39,8 @@ import kotlinx.coroutines.withContext
  * tests can run without a network.
  */
 interface ExerciseImageLoader {
-    /** A decoded picture from memory, without suspending, or null. */
-    fun cached(url: String): ImageBitmap?
+    /** A picture already decoded for [targetPx], from memory, without suspending, or null. */
+    fun cached(url: String, targetPx: Int): ImageBitmap?
 
     /** Downloads (or reads from the disk cache) and decodes [url] at about [targetPx] pixels wide; null on failure. */
     suspend fun load(url: String, targetPx: Int): ImageBitmap?
@@ -48,7 +48,7 @@ interface ExerciseImageLoader {
 
 /** Used by tests and previews: never shows a picture. */
 object NoExerciseImages : ExerciseImageLoader {
-    override fun cached(url: String): ImageBitmap? = null
+    override fun cached(url: String, targetPx: Int): ImageBitmap? = null
 
     override suspend fun load(url: String, targetPx: Int): ImageBitmap? = null
 }
@@ -68,16 +68,16 @@ private class NetworkExerciseImageLoader(context: Context) : ExerciseImageLoader
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
 
-    override fun cached(url: String): ImageBitmap? = memory.get(url)?.asImageBitmap()
+    override fun cached(url: String, targetPx: Int): ImageBitmap? = memory.get(memoryKey(url, targetPx))?.asImageBitmap()
 
     override suspend fun load(url: String, targetPx: Int): ImageBitmap? {
-        memory.get(url)?.let { return it.asImageBitmap() }
+        cached(url, targetPx)?.let { return it }
         return withContext(Dispatchers.IO) {
             try {
                 val bytes = readBytes(url) ?: return@withContext null
                 ensureActive()
                 val bitmap = decode(bytes, targetPx) ?: return@withContext null
-                memory.put(url, bitmap)
+                memory.put(memoryKey(url, targetPx), bitmap)
                 bitmap.asImageBitmap()
             } catch (e: CancellationException) {
                 throw e
@@ -86,6 +86,9 @@ private class NetworkExerciseImageLoader(context: Context) : ExerciseImageLoader
             }
         }
     }
+
+    /** The size is part of the key, so a list thumbnail is never shown enlarged on the detail screen. */
+    private fun memoryKey(url: String, targetPx: Int) = "$targetPx|$url"
 
     private suspend fun readBytes(url: String): ByteArray? {
         val file = File(directory, sha1(url))
@@ -149,8 +152,8 @@ internal fun ExerciseImage(
 ) {
     val context = LocalContext.current
     val loader = LocalExerciseImageLoader.current ?: remember(context) { sharedLoader(context) }
-    var bitmap by remember(url) { mutableStateOf(loader.cached(url)) }
-    LaunchedEffect(url, loader) {
+    var bitmap by remember(url, targetPx) { mutableStateOf(loader.cached(url, targetPx)) }
+    LaunchedEffect(url, targetPx, loader) {
         if (bitmap == null) bitmap = loader.load(url, targetPx)
     }
     Box(modifier.clip(shape).background(placeholder)) {
