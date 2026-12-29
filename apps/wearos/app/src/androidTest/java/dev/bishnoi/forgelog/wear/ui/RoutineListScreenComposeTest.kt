@@ -34,17 +34,18 @@ class RoutineListScreenComposeTest {
         }
 
         compose.onNodeWithText("No routines yet").assertIsDisplayed()
-        compose.onNodeWithText("Sync Routines").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Sync").assertIsDisplayed().performClick()
         compose.runOnIdle { assertTrue(requested) }
 
         compose.runOnIdle { syncState = SyncRequestState.SENDING }
-        compose.onNodeWithText("Requesting sync…").assertIsDisplayed()
+        compose.onNodeWithText("Syncing…").assertIsDisplayed()
 
-        compose.runOnIdle { syncState = SyncRequestState.SENT }
-        compose.onNodeWithText("Sync requested").assertIsDisplayed()
+        compose.runOnIdle { syncState = SyncRequestState.SYNCED }
+        compose.onNodeWithText("Synced").assertIsDisplayed()
 
         compose.runOnIdle { syncState = SyncRequestState.FAILED }
-        compose.onNodeWithText("Phone not reachable").assertIsDisplayed()
+        compose.onNodeWithText("Sync failed").assertIsDisplayed()
+        compose.onNodeWithText("Open or update ForgeLog on your phone").assertIsDisplayed()
     }
 
     @Test
@@ -68,6 +69,28 @@ class RoutineListScreenComposeTest {
         compose.onNodeWithText(PULL_DAY).assertIsDisplayed().performClick()
         compose.runOnIdle { assertTrue(openedRoutine == "pull") }
         compose.onNodeWithText("1 exercise").assertIsDisplayed()
+    }
+
+    @Test
+    fun syncStatusShowsLastSyncedAndWorkoutsWaitingForThePhone() {
+        var requested = false
+
+        compose.setContent {
+            RoutineListScreen(
+                routines = listOf(RoutineListItem("push", "Push Day", 3)),
+                lastSyncedAtMs = 1_000_000L,
+                waitingForPhone = 2,
+                nowMs = 1_000_000L + 5 * 60_000L,
+                onOpenRoutine = {},
+                onRequestSync = { requested = true },
+            )
+        }
+
+        compose.scrollToText("Last synced 5 min ago")
+        compose.onNodeWithText("Last synced 5 min ago").assertIsDisplayed()
+        compose.onNodeWithText("2 workouts waiting for phone").assertIsDisplayed()
+        compose.onNodeWithText("Sync").performClick()
+        compose.runOnIdle { assertTrue(requested) }
     }
 
     @Test

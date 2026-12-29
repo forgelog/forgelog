@@ -1,58 +1,66 @@
 package dev.bishnoi.forgelog.wear.data
 
 import androidx.datastore.core.DataStoreFactory
-import dev.bishnoi.forgelog.wear.sync.ExerciseDto
-import dev.bishnoi.forgelog.wear.sync.PersonalRecordDto
-import dev.bishnoi.forgelog.wear.sync.RoutineDetailDto
-import dev.bishnoi.forgelog.wear.sync.RoutineExerciseDetailDto
-import dev.bishnoi.forgelog.wear.sync.RoutineSetDto
-import dev.bishnoi.forgelog.wear.sync.SYNC_PROTOCOL_VERSION
-import dev.bishnoi.forgelog.wear.sync.SyncSnapshot
-import dev.bishnoi.forgelog.wear.sync.UserProfileDto
+import dev.bishnoi.forgelog.sync.ProfilePayload
+import dev.bishnoi.forgelog.sync.RoutineExercise
+import dev.bishnoi.forgelog.sync.RoutineList
+import dev.bishnoi.forgelog.sync.RoutinePayload
+import dev.bishnoi.forgelog.sync.RoutineRecord
+import dev.bishnoi.forgelog.sync.RoutineSet
+import dev.bishnoi.forgelog.sync.listEntry
 import java.io.File
 import java.nio.file.Files
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 
+/** Real DataStore files in a temp directory, with queued ids and a movable clock. */
 class WearRepositoryTestFixture(
     ids: List<String> = emptyList(),
     workoutFileContents: String? = null,
+    start: Instant = Instant.parse("2026-07-23T10:00:00Z"),
+    val onChanged: () -> Unit = {},
 ) : AutoCloseable {
-    private val directory = Files.createTempDirectory("wear-repository-test").toFile()
-    private val workoutFile = File(directory, "workout-state.json").apply {
+    val directory: File = Files.createTempDirectory("wear-repository-test").toFile()
+    val workoutFile = File(directory, "workouts.json").apply {
         if (workoutFileContents != null) writeText(workoutFileContents)
     }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val queuedIds = ArrayDeque(ids)
     private val generatedId = AtomicInteger()
+    val clock = AtomicReference(start)
 
     val references = ReferenceRepository(
         DataStoreFactory.create(
             serializer = ReferenceStateSerializer,
             scope = scope,
-            produceFile = { File(directory, "reference-state.json") },
+            produceFile = { File(directory, "reference.json") },
         ),
+        nowMs = { clock.get().toEpochMilli() },
     )
+    val workoutDataStore = DataStoreFactory.create(
+        serializer = WorkoutStateSerializer,
+        scope = scope,
+        produceFile = { workoutFile },
+    )
+    val store = DataStoreWorkoutStore(workoutDataStore)
     val workouts = WorkoutRepository(
-        store = DataStoreFactory.create(
-            serializer = WorkoutStateSerializer,
-            scope = scope,
-            produceFile = { workoutFile },
-        ),
+        store = workoutDataStore,
         references = references,
-        now = { Instant.parse("2026-07-23T10:00:00Z") },
+        now = { clock.get() },
         newId = {
             if (queuedIds.isNotEmpty()) queuedIds.removeFirst()
             else "generated-${generatedId.incrementAndGet()}"
         },
+        onChanged = onChanged,
     )
 
-    suspend fun seedReferenceState(snapshot: SyncSnapshot = sampleSnapshot()) {
-        references.replaceSnapshot(snapshot)
+    suspend fun seedReferenceState(routines: List<RoutinePayload> = listOf(sampleRoutine())) {
+        references.seed(routines)
     }
 
     override fun close() {
@@ -61,47 +69,39 @@ class WearRepositoryTestFixture(
     }
 }
 
-fun sampleSnapshot(
-    routines: List<RoutineDetailDto> = listOf(sampleRoutine()),
-    records: List<PersonalRecordDto> = listOf(
-        PersonalRecordDto("pr1", "ex1", "max_weight", 62.5, "2026-01-01T00:00:00Z"),
-    ),
-) = SyncSnapshot(
-    protocolVersion = SYNC_PROTOCOL_VERSION,
-    routines = routines,
-    personalRecords = records,
-    profile = UserProfileDto("Jordan", bodyweightKg = 80.0),
-)
+suspend fun ReferenceRepository.seed(routines: List<RoutinePayload> = listOf(sampleRoutine()), publishedAtMs: Long = 1_000) {
+    applyList(RoutineList(routines.map { it.listEntry() }, publishedAtMs))
+    routines.forEach { applyRoutine(it) }
+    applyProfile(ProfilePayload("Jordan", bodyweightKg = 80.0))
+}
 
-fun sampleRoutine() = RoutineDetailDto(
-    id = "r1",
-    name = "Push Day",
-    position = 0,
+fun sampleRoutine(id: String = "r1", name: String = "Push Day") = RoutinePayload(
+    id = id,
+    name = name,
     exercises = listOf(
-        RoutineExerciseDetailDto(
-            id = "re1",
-            routineId = "r1",
+        RoutineExercise(
+            id = "re1-$id",
             exerciseId = "ex1",
+            exerciseName = "Bench Press",
+            exerciseType = "weight_reps",
             position = 0,
             supersetGroupId = null,
-            exerciseType = "weight_reps",
-            exercise = ExerciseDto("ex1", "Bench Press", "weight_reps"),
+            notes = null,
             sets = listOf(
-                RoutineSetDto("rs1", "re1", 0, "normal", 60.0, 8, null, null),
-                RoutineSetDto("rs2", "re1", 1, "normal", 55.0, 10, null, null),
+                RoutineSet("rs1-$id", 0, "normal", targetWeight = 60.0, targetReps = 8),
+                RoutineSet("rs2-$id", 1, "normal", targetWeight = 55.0, targetReps = 10),
             ),
         ),
-        RoutineExerciseDetailDto(
-            id = "re2",
-            routineId = "r1",
+        RoutineExercise(
+            id = "re2-$id",
             exerciseId = "ex2",
+            exerciseName = "Plank",
+            exerciseType = "duration",
             position = 1,
             supersetGroupId = null,
-            exerciseType = "duration",
-            exercise = ExerciseDto("ex2", "Plank", "duration"),
-            sets = listOf(
-                RoutineSetDto("rs3", "re2", 0, "normal", null, null, 45, null),
-            ),
+            notes = null,
+            sets = listOf(RoutineSet("rs3-$id", 0, "normal", targetDurationSeconds = 45)),
         ),
     ),
+    records = listOf(RoutineRecord("ex1", "max_weight", 62.5)),
 )

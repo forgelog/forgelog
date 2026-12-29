@@ -77,7 +77,7 @@ class WorkoutViewModelsTest {
     }
 
     @Test
-    fun `workout overview reports progress and finish moves session to mailbox queue`() = runBlocking {
+    fun `workout overview reports progress and finish leaves the workout waiting for the phone`() = runBlocking {
         fixture.seedReferenceState()
         fixture.workouts.startWorkout("r1")
         fixture.workouts.markSetCompleted("s1", true)
@@ -96,7 +96,7 @@ class WorkoutViewModelsTest {
         withTimeout(5_000) { finished.await() }
 
         assertEquals(null, fixture.workouts.currentActiveWorkout())
-        assertEquals(listOf("w1"), fixture.workouts.pendingFinished.first().map { it.workoutId })
-        assertEquals("w1", fixture.workouts.state.first().desiredMailbox.candidate?.workoutId)
+        assertEquals(1, fixture.workouts.waitingForPhone.first())
+        assertEquals(setOf("w1"), fixture.workouts.state.first().open.keys)
     }
 }

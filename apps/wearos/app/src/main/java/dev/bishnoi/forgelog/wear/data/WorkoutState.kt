@@ -1,79 +1,42 @@
 package dev.bishnoi.forgelog.wear.data
 
-import dev.bishnoi.forgelog.wear.logic.selectCurrentGeneration
-import dev.bishnoi.forgelog.wear.sync.AuthoredWorkoutReplica
-import dev.bishnoi.forgelog.wear.sync.WorkoutMailbox
-import dev.bishnoi.forgelog.wear.sync.WorkoutReplica
-import dev.bishnoi.forgelog.wear.sync.WorkoutReplicaState
+import dev.bishnoi.forgelog.sync.MaterializedWorkout
+import dev.bishnoi.forgelog.sync.WorkoutRecord
+import dev.bishnoi.forgelog.sync.materialize
 import java.time.Instant
 import kotlinx.serialization.Serializable
 
-const val WORKOUT_STATE_FORMAT_VERSION = 2
+const val WORKOUT_STATE_FORMAT_VERSION = 1
 
+/** A workout the watch finished with, acknowledged and dropped; only its id is kept so a late copy cannot reopen it. */
 @Serializable
-data class WorkoutState(
-    val formatVersion: Int = WORKOUT_STATE_FORMAT_VERSION,
-    val resolvedReplicas: List<AuthoredWorkoutReplica> = emptyList(),
-    val pendingFinished: List<WorkoutReplica> = emptyList(),
-    val transportIntent: WorkoutReplica? = null,
-    val desiredMailbox: WorkoutMailbox = WorkoutMailbox(),
-    val uiOverlay: WorkoutUiOverlay = WorkoutUiOverlay(),
-) {
-    val activeWorkout: ActiveWorkout?
-        get() {
-            val current = selectCurrentGeneration(resolvedReplicas) ?: return null
-            val active = current.replica.state as? WorkoutReplicaState.Active ?: return null
-            val fields = active.workout.fields
-            return ActiveWorkout(
-                id = current.replica.workoutId,
-                routineId = fields.routineId.value,
-                name = fields.name.value,
-                startedAt = Instant.ofEpochMilli(current.replica.startedAtMs).toString(),
-                exercises = active.workout.exercises
-                    .filter { !it.deleted && it.position != null && it.value != null }
-                    .sortedWith(compareBy({ it.position }, { it.id }))
-                    .map { exercise ->
-                        val value = requireNotNull(exercise.value)
-                        ActiveWorkoutExercise(
-                            id = exercise.id,
-                            exerciseId = value.exerciseId,
-                            exerciseName = value.exerciseName,
-                            position = requireNotNull(exercise.position),
-                            supersetGroupId = value.supersetGroupId,
-                            exerciseType = value.exerciseType,
-                            initialRecords = uiOverlay.initialRecords[exercise.id].orEmpty(),
-                            alertedRecordTypes = uiOverlay.alertedRecordTypes[exercise.id].orEmpty(),
-                            sets = exercise.sets
-                                .filter { !it.deleted && it.position != null && it.value != null }
-                                .sortedWith(compareBy({ it.position }, { it.id }))
-                                .map { set ->
-                                    val setValue = requireNotNull(set.value)
-                                    ActiveLoggedSet(
-                                        id = set.id,
-                                        position = requireNotNull(set.position),
-                                        setType = setValue.setType,
-                                        weight = setValue.weight,
-                                        reps = setValue.reps,
-                                        durationSeconds = setValue.durationSeconds,
-                                        distanceMeters = setValue.distanceMeters,
-                                        rpe = setValue.rpe,
-                                        completed = setValue.completed,
-                                        completedAt = setValue.completedAtMs?.let {
-                                            Instant.ofEpochMilli(it).toString()
-                                        },
-                                    )
-                                },
-                        )
-                    },
-            )
-        }
-}
+data class ClosedWorkout(val id: String, val closedAtMs: Long)
 
+/** Watch-only extras for one workout, keyed by workout exercise id. */
 @Serializable
 data class WorkoutUiOverlay(
     val initialRecords: Map<String, Map<String, Double>> = emptyMap(),
     val alertedRecordTypes: Map<String, Set<String>> = emptyMap(),
 )
+
+/** Everything the watch keeps about workouts. The file form is in [WorkoutStateFile]. */
+data class WorkoutState(
+    /** Active workouts, and closed ones the phone has not acknowledged yet, by workout id. */
+    val open: Map<String, WorkoutRecord> = emptyMap(),
+    /** Own revision the phone has saved, per open workout. */
+    val acknowledged: Map<String, Long> = emptyMap(),
+    /** Highest phone revision saved, per workout; outlives the record until the phone's item is gone. */
+    val savedPeerRevisions: Map<String, Long> = emptyMap(),
+    val closed: List<ClosedWorkout> = emptyList(),
+    val uiOverlay: Map<String, WorkoutUiOverlay> = emptyMap(),
+) {
+    /** The most recently started active workout. */
+    val currentRecord: WorkoutRecord?
+        get() = open.values.filter { it.isActive }.maxWithOrNull(compareBy({ it.startedAtMs }, { it.workoutId }))
+
+    val activeWorkout: ActiveWorkout?
+        get() = currentRecord?.let { it.materialize().toActiveWorkout(uiOverlay[it.workoutId]) }
+}
 
 data class ActiveWorkout(
     val id: String,
@@ -106,4 +69,37 @@ data class ActiveLoggedSet(
     val rpe: Double? = null,
     val completed: Boolean = false,
     val completedAt: String? = null,
+)
+
+internal fun MaterializedWorkout.toActiveWorkout(overlay: WorkoutUiOverlay?) = ActiveWorkout(
+    id = workoutId,
+    routineId = routineId,
+    name = name,
+    startedAt = Instant.ofEpochMilli(startedAtMs).toString(),
+    exercises = exercises.map { exercise ->
+        ActiveWorkoutExercise(
+            id = exercise.id,
+            exerciseId = exercise.exerciseId,
+            exerciseName = exercise.exerciseName,
+            position = exercise.position,
+            supersetGroupId = exercise.supersetGroupId,
+            exerciseType = exercise.exerciseType,
+            initialRecords = overlay?.initialRecords?.get(exercise.id).orEmpty(),
+            alertedRecordTypes = overlay?.alertedRecordTypes?.get(exercise.id).orEmpty(),
+            sets = exercise.sets.map { set ->
+                ActiveLoggedSet(
+                    id = set.id,
+                    position = set.position,
+                    setType = set.setType,
+                    weight = set.weight,
+                    reps = set.reps,
+                    durationSeconds = set.durationSeconds,
+                    distanceMeters = set.distanceMeters,
+                    rpe = set.rpe,
+                    completed = set.completed,
+                    completedAt = set.completedAtMs?.let { Instant.ofEpochMilli(it).toString() },
+                )
+            },
+        )
+    },
 )

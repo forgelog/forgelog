@@ -9,6 +9,7 @@ on:
     paths:
       - 'apps/android/**'
       - 'data/contracts/**'
+      - 'shared/**'
       - '.github/workflows/android.yml'
 
 concurrency:
@@ -35,7 +36,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@3f131e8634966bd73d06cc69884922b02e6faf92 # v6.2.0
 
       - name: Unit and screen tests
-        run: ./gradlew :core:test :app:testDebugUnitTest --continue
+        run: ./gradlew :sync:check :core:test :app:testDebugUnitTest --continue
 
       - name: Upload test reports
         if: failure()

@@ -32,8 +32,8 @@ One JSON object per workout: `protocol_version`, `min_reader_version`, `workout_
 `merge(a, b)` is commutative, associative and idempotent.
 
 - Entries are matched by id; one that only one side has is kept.
-- Each value: the higher stamp wins. Equal stamps with different values (only possible in upgraded
-  data) resolve by comparing the encoded values.
+- Each value: the higher stamp wins. Equal stamps with different values (which a correct
+  app never produces) resolve by comparing the encoded values.
 - Deleted wins over anything and is permanent. `deleted_at` becomes the highest stamp of everything
   it replaced, so a later edit still outranks all that was seen, even after a backwards clock jump.
 - Lifecycle: finished beats discarded beats active; within one kind the higher stamp wins.
@@ -82,12 +82,3 @@ the sync really happened.
   cannot erase what a newer one wrote.
 - A reader refuses a payload whose `min_reader_version` is above its own version. Raise it only for
   a change that older apps would misread.
-- Protocol 3 uses new paths. An app on protocol 2 and one on protocol 3 do not exchange anything;
-  each keeps its data, and they sync once both are updated.
-
-### Upgrading stored data
-
-Both apps convert their protocol 2 state in place: all workouts, the one in progress, and finished
-ones not yet received by the phone. Active entries keep their stamps. Finished workouts had none, so
-a completed set is stamped with its completion time and everything else with the start time; that way
-neither device's completed sets are lost when the two copies meet.

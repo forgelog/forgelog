@@ -180,7 +180,7 @@ fun WorkoutRecord.rename(nowMs: Long, writer: Writer, name: String): WorkoutReco
     return copy(fields = fields.copy(name = Stamped(name, nextStamp(nowMs, writer))))
 }
 
-/** Ends the workout; `ended_at_ms` is the finish stamp's ms, as in the earlier protocol. */
+/** Ends the workout; `ended_at_ms` is the finish stamp's ms. */
 fun WorkoutRecord.finish(nowMs: Long, writer: Writer): WorkoutRecord {
     requireActive()
     val stamp = nextStamp(nowMs, writer)
