@@ -1,5 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Exercise pictures are loaded from the web. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <application
         android:name=".ForgeLogApplication"
         android:allowBackup="false"

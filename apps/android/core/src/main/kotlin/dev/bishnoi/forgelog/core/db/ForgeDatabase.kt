@@ -54,6 +54,8 @@ private class TransactionElement(val transaction: TransactionExecutor) : Abstrac
  *   call from another coroutine can never run inside someone else's open transaction.
  * - [transaction] uses `BEGIN IMMEDIATE`, commits on normal return and rolls back on **any**
  *   Throwable, including coroutine cancellation.
+ * - The mutex is taken and released on the database thread, never on the caller's: otherwise a
+ *   busy (or blocked) caller would keep the lock after its query is done and stall everyone else.
  * - Code running inside a transaction receives a [TransactionExecutor]; using this database
  *   object from within the same coroutine joins the open transaction instead of deadlocking on
  *   the mutex (nested `transaction {}` joins as well, without a savepoint).
@@ -109,8 +111,8 @@ class ForgeDatabase private constructor(
     private suspend fun <T> guarded(block: () -> T): T {
         val joined = joinedTransaction()
         if (joined != null) return joined.direct(block)
-        return mutex.withLock {
-            withContext(dispatcher) {
+        return withContext(dispatcher) {
+            mutex.withLock {
                 ensureActive()
                 check(!closed) { "Database is closed" }
                 block()
@@ -128,8 +130,8 @@ class ForgeDatabase private constructor(
         val joined = joinedTransaction()
         if (joined != null) return block(joined)
 
-        return mutex.withLock {
-            withContext(dispatcher) {
+        return withContext(dispatcher) {
+            mutex.withLock {
                 ensureActive()
                 check(!closed) { "Database is closed" }
                 val tx = TransactionExecutor(this@ForgeDatabase)

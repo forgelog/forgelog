@@ -1,16 +1,22 @@
 package dev.bishnoi.forgelog.core.db
 
 import dev.bishnoi.forgelog.core.support.StoreRule
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import org.junit.Rule
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
@@ -142,5 +148,32 @@ class TransactionIsolationTest {
             db.run("INSERT INTO routine_exercises (id, routine_id, exercise_id, position, exercise_type) VALUES ('x', 'missing', 'missing', 0, 'weight_reps')")
         }
         Unit
+    }
+
+    @Test
+    fun `a caller whose thread is blocked after its query does not hold the database lock`() {
+        val caller = Executors.newSingleThreadExecutor()
+        val blocked = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val scope = CoroutineScope(caller.asCoroutineDispatcher())
+        try {
+            // Queue the query from the caller's thread, then block that thread before it can resume.
+            // The query itself only finishes once that thread is blocked, so the order is certain.
+            val query = scope.async { db.first("SELECT 1") { blocked.await(); it.int(0) } }
+            caller.execute { blocked.countDown(); release.await() }
+            blocked.await()
+
+            val other = runBlocking {
+                withTimeoutOrNull(5_000) { db.first("SELECT 2") { it.int(0) } }
+            }
+            assertEquals(2, other)
+
+            release.countDown()
+            assertEquals(1, runBlocking { query.await() })
+        } finally {
+            release.countDown()
+            scope.cancel()
+            caller.shutdown()
+        }
     }
 }
