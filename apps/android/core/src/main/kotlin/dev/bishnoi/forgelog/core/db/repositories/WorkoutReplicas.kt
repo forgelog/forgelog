@@ -54,6 +54,7 @@ data class RecordOverlayResult(
 
 object WorkoutReplicas {
     private const val SET_NOT_FOUND = "Set not found"
+    private const val EXERCISE_NOT_FOUND = "Workout exercise not found"
 
     private val PHONE_WRITER = WorkoutWriter.PHONE
     private val EMPTY_MAILBOX = WorkoutMailbox(protocolVersion = 1, candidate = null, watchReceipt = null)
@@ -423,7 +424,7 @@ object WorkoutReplicas {
                     ),
                 )
             }
-            require(found) { "Workout exercise not found" }
+            require(found) { EXERCISE_NOT_FOUND }
             body.copy(exercises = exercises)
         }
         return LoggedSet(
@@ -521,7 +522,7 @@ object WorkoutReplicas {
                 found = true
                 exercise.copy(version = stamp, deleted = true, position = null, value = null)
             }
-            require(found) { "Workout exercise not found" }
+            require(found) { EXERCISE_NOT_FOUND }
             body.copy(exercises = exercises)
         }
     }
@@ -536,7 +537,7 @@ object WorkoutReplicas {
                 }
             val currentIndex = live.indexOfFirst { it.id == workoutExerciseId }
             val targetIndex = currentIndex + delta
-            require(currentIndex >= 0) { "Workout exercise not found" }
+            require(currentIndex >= 0) { EXERCISE_NOT_FOUND }
             if (targetIndex < 0 || targetIndex >= live.size) return@updateCurrentActive body
             val reordered = live.toMutableList()
             val current = reordered.removeAt(currentIndex)
