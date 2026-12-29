@@ -7,6 +7,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Port of React Navigation's `useFocusEffect` for (re)loading: runs [block] each time the screen
@@ -18,6 +20,10 @@ fun FocusEffect(key: Any?, block: suspend () -> Unit) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val currentBlock by rememberUpdatedState(block)
     LaunchedEffect(lifecycle, key) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { currentBlock() }
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            // Compose tests resume effects on whichever thread finished the work; UI state must only
+            // change on the main thread. In the app this is already the main thread.
+            withContext(Dispatchers.Main.immediate) { currentBlock() }
+        }
     }
 }

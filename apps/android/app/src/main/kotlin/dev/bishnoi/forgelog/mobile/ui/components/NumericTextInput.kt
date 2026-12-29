@@ -17,6 +17,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,7 +68,10 @@ fun NumericTextInput(
     testTag: String? = null,
     onFocusChange: ((Boolean) -> Unit)? = null,
 ) {
-    var draft by remember { mutableStateOf<String?>(null) }
+    // Saveable so half-typed text such as "80." is still there when the screen is recreated after
+    // another screen was on top of it (navigation restores saveable state for the entry).
+    var draft by rememberSaveable { mutableStateOf<String?>(null) }
+    var blurPending by remember { mutableStateOf(false) }
     var previousValue by remember { mutableStateOf(value) }
     var wasFocused by remember { mutableStateOf(false) }
 
@@ -78,6 +82,16 @@ fun NumericTextInput(
         previousValue = value
         val current = draft
         if (current != null && !draftRepresentsValue(current, value)) draft = formatNumericValue(value)
+    }
+
+    // Blur drops the draft one recomposition later, not in the focus callback: when the field
+    // leaves the screen while focused it also reports "lost focus", and the draft must survive that
+    // so it can be saved with the screen's state. A real blur keeps the composable alive, so this runs.
+    LaunchedEffect(blurPending) {
+        if (blurPending) {
+            blurPending = false
+            draft = null
+        }
     }
 
     val text = draft ?: formatNumericValue(value)
@@ -100,7 +114,12 @@ fun NumericTextInput(
                 val focused = state.isFocused
                 if (focused != wasFocused) {
                     wasFocused = focused
-                    draft = if (focused) formatNumericValue(value) else null
+                    if (focused) {
+                        blurPending = false
+                        draft = formatNumericValue(value)
+                    } else {
+                        blurPending = true
+                    }
                     onFocusChange?.invoke(focused)
                 }
             }

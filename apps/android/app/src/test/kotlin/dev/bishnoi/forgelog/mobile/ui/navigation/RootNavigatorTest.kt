@@ -11,6 +11,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.runtime.CompositionLocalProvider
+import dev.bishnoi.forgelog.mobile.LocalAppServices
+import dev.bishnoi.forgelog.mobile.support.AppServicesRule
 import dev.bishnoi.forgelog.mobile.ui.components.FakeThemeStore
 import dev.bishnoi.forgelog.mobile.ui.theme.ForgeTheme
 import kotlinx.coroutines.CompletableDeferred
@@ -22,12 +25,17 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class RootNavigatorTest {
     @get:Rule
+    val db = AppServicesRule()
+
+    @get:Rule
     val rule = createComposeRule()
 
     @Test
     fun `shows onboarding before rendering the main navigator`() {
         rule.setContent {
-            ForgeTheme(FakeThemeStore) { RootNavigator(OnboardingStatus { false }) }
+            CompositionLocalProvider(LocalAppServices provides db.services) {
+                ForgeTheme(FakeThemeStore) { RootNavigator(OnboardingStatus { false }) }
+            }
         }
 
         rule.waitUntil { rule.onAllNodesWithTextCount("Let’s set up your profile.") > 0 }
@@ -39,7 +47,9 @@ class RootNavigatorTest {
     fun `shows a loading indicator until the onboarding flag is known`() {
         val gate = CompletableDeferred<Boolean>()
         rule.setContent {
-            ForgeTheme(FakeThemeStore) { RootNavigator(OnboardingStatus { gate.await() }) }
+            CompositionLocalProvider(LocalAppServices provides db.services) {
+                ForgeTheme(FakeThemeStore) { RootNavigator(OnboardingStatus { gate.await() }) }
+            }
         }
 
         rule.onNodeWithContentDescription("Loading ForgeLog").assertIsDisplayed()
@@ -50,10 +60,13 @@ class RootNavigatorTest {
     @Test
     fun `starts on the workout tab and switches tabs once onboarding is complete`() {
         rule.setContent {
-            ForgeTheme(FakeThemeStore) { RootNavigator(OnboardingStatus { true }) }
+            CompositionLocalProvider(LocalAppServices provides db.services) {
+                ForgeTheme(FakeThemeStore) { RootNavigator(OnboardingStatus { true }) }
+            }
         }
 
-        rule.waitUntil { rule.onAllNodesWithTagCount("screen-Home") > 0 }
+        // The real Home screen (it shows the "Workout" title next to the tab of the same name).
+        rule.waitUntil { rule.onAllNodesWithTextCount("Start Empty Workout") > 0 }
         rule.onNode(hasText("Workout") and isSelectable()).assertIsSelected()
         rule.onNode(hasText("History") and isSelectable()).performClick()
         rule.waitUntil { rule.onAllNodesWithTagCount("screen-History") > 0 }
