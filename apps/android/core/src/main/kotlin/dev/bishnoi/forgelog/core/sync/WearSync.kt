@@ -42,6 +42,9 @@ interface SyncStore {
 
     suspend fun applyWatchWorkoutMailbox(rawMailbox: JsonElement): Boolean
 
+    /** Gives finished watch workouts that could not be saved earlier another try; returns how many now are. */
+    suspend fun retryRejectedWatchWorkouts(): Int
+
     suspend fun getDesiredWorkoutMailbox(): WorkoutMailbox
 }
 
@@ -82,12 +85,19 @@ class WearSyncService(
             started = true
         }
         signal.registerPublisher { requestPublish() }
-        scope.launch { refreshWorkoutMailbox() }
         scope.launch {
-            // Wait for writes to settle: finishing a set or saving a routine commits in bursts.
-            databaseChanges.collectLatest {
-                delay(SNAPSHOT_SETTLE_TIME)
-                runQuietly { publishSnapshot(onlyIfChanged = true) }
+            val recovered = runQuietly { applyLock.withLock { store.retryRejectedWatchWorkouts() } } ?: 0
+            if (recovered > 0) signal.notifyApplied()
+            refreshWorkoutMailbox()
+        }
+        scope.launch {
+            // Quietly, because the flow itself fails when the database could not be opened.
+            runQuietly {
+                // Wait for writes to settle: finishing a set or saving a routine commits in bursts.
+                databaseChanges.collectLatest {
+                    delay(SNAPSHOT_SETTLE_TIME)
+                    runQuietly { publishSnapshot(onlyIfChanged = true) }
+                }
             }
         }
     }

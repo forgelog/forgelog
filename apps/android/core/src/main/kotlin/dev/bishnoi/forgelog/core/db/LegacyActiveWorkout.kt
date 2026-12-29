@@ -166,7 +166,8 @@ object LegacyActiveWorkout {
                                     distanceMeters = set.distanceMeters,
                                     rpe = set.rpe,
                                     completed = set.completed == 1L,
-                                    completedAtMs = parseMs(set.completedAt),
+                                    // The watch rejects a completion time on a set that is not completed.
+                                    completedAtMs = if (set.completed == 1L) parseMs(set.completedAt) else null,
                                 ),
                             )
                         }

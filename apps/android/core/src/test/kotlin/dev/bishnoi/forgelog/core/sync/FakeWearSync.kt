@@ -82,6 +82,10 @@ class FakeSyncStore : SyncStore {
         }
     }
 
+    var rejectedToRecover = 0
+
+    override suspend fun retryRejectedWatchWorkouts(): Int = rejectedToRecover.also { rejectedToRecover = 0 }
+
     override suspend fun getDesiredWorkoutMailbox(): WorkoutMailbox {
         desiredReadFailure?.let { throw it }
         return desired

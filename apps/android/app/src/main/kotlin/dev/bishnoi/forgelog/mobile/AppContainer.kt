@@ -44,6 +44,8 @@ class AppContainer(
             override suspend fun applyWatchWorkoutMailbox(rawMailbox: kotlinx.serialization.json.JsonElement) =
                 services.store().sync.applyWatchWorkoutMailbox(rawMailbox)
 
+            override suspend fun retryRejectedWatchWorkouts() = services.store().sync.retryRejectedWatchWorkouts()
+
             override suspend fun getDesiredWorkoutMailbox() = services.store().sync.getDesiredWorkoutMailbox()
         },
         transport = transport,

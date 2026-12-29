@@ -231,6 +231,9 @@ class SyncStoreImpl internal constructor(private val db: DatabaseExecutor, priva
     override suspend fun applyWatchWorkoutMailbox(rawMailbox: JsonElement): Boolean =
         tx.inTransaction { WorkoutReconciliation.applyWatchWorkoutMailbox(it, rawMailbox) }
 
+    override suspend fun retryRejectedWatchWorkouts(): Int =
+        tx.inTransaction { WorkoutReconciliation.retryRejectedWatchWorkouts(it) }
+
     override suspend fun getDesiredWorkoutMailbox(): WorkoutMailbox = WorkoutReplicas.getDesiredPhoneMailbox(db)
 }
 

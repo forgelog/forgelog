@@ -4,7 +4,9 @@ import dev.bishnoi.forgelog.core.model.WorkoutMailbox
 import dev.bishnoi.forgelog.core.model.WorkoutSyncJson
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -407,5 +409,30 @@ class WearSyncServiceTest {
         advanceUntilIdle()
 
         assertEquals(1, transport.publishedSnapshots.size)
+    }
+
+    @Test
+    fun `workouts recovered at start are announced to the screens`() = runTest {
+        var applied = 0
+        signal.subscribeApplied { applied++ }
+        store.rejectedToRecover = 1
+
+        service().start()
+        advanceUntilIdle()
+
+        assertEquals(1, applied)
+    }
+
+    @Test
+    fun `a database that will not open does not crash the process`() = runTest {
+        val uncaught = mutableListOf<Throwable>()
+        val scope = CoroutineScope(
+            StandardTestDispatcher(testScheduler) + SupervisorJob() + CoroutineExceptionHandler { _, e -> uncaught += e },
+        )
+
+        WearSyncService(store, transport, signal, scope, flow { throw IOException("cannot open") }).start()
+        advanceUntilIdle()
+
+        assertEquals(emptyList(), uncaught)
     }
 }
