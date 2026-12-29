@@ -3,7 +3,8 @@
 closed-testing: upload the phone and watch bundles and release them to the closed testing tracks.
 production:     release the exact builds already in closed testing, without uploading anything.
 
-Phone and watch go in one Play "edit", so they are reviewed together.
+Phone and watch go in one Play "edit", so they are reviewed together. Release notes are read from
+standard input, and bundles from the "bundles" folder.
 """
 
 import argparse
@@ -18,6 +19,7 @@ import urllib.request
 PACKAGE = "dev.bishnoi.forgelog.mobile"
 API = "https://androidpublisher.googleapis.com"
 APP_PATH = f"/androidpublisher/v3/applications/{PACKAGE}"
+BUNDLES = pathlib.Path("bundles")
 MAX_NOTES = 500
 
 # form factor digit in versionCode, closed testing track, production track, bundle file
@@ -57,7 +59,7 @@ def pick(version_codes, version, form_factor):
     return max((c for c in version_codes if is_build_of(c, version, form_factor)), default=None)
 
 
-def closed_testing_code(edit, version, form_factor, bundles):
+def closed_testing_code(edit, version, form_factor):
     digit, _, _, file_name = FORM_FACTORS[form_factor]
     uploaded = request("GET", f"{edit}/bundles").get("bundles", [])
     # A bundle can be uploaded only once, so a repeated run reuses it.
@@ -68,7 +70,7 @@ def closed_testing_code(edit, version, form_factor, bundles):
     result = request(
         "POST",
         f"/upload{edit}/bundles?uploadType=media",
-        (bundles / file_name).read_bytes(),
+        (BUNDLES / file_name).read_bytes(),
         "application/octet-stream",
     )
     code = result["versionCode"]
@@ -88,7 +90,7 @@ def tested_code(edit, version, form_factor):
     return code
 
 
-def release(target, version, notes, bundles, restart_review, dry_run):
+def release(target, version, notes, restart_review, dry_run):
     edit = f"{APP_PATH}/edits/{request('POST', f'{APP_PATH}/edits', {})['id']}"
     committed = False
     try:
@@ -96,7 +98,7 @@ def release(target, version, notes, bundles, restart_review, dry_run):
             if target == "production":
                 code, track = tested_code(edit, version, form_factor), production_track
             else:
-                code, track = closed_testing_code(edit, version, form_factor, bundles), closed_track
+                code, track = closed_testing_code(edit, version, form_factor), closed_track
             request("PUT", f"{edit}/tracks/{track}", {
                 "track": track,
                 "releases": [{
@@ -127,8 +129,6 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("target", choices=["closed-testing", "production"])
     parser.add_argument("version")
-    parser.add_argument("--notes", type=pathlib.Path, required=True)
-    parser.add_argument("--bundles", type=pathlib.Path)
     parser.add_argument("--restart-review", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
@@ -136,12 +136,10 @@ def main():
     try:
         if not re.fullmatch(r"\d{1,2}\.\d{1,2}\.\d{1,2}", args.version):
             raise PlayError(f"{args.version!r} is not a version such as 0.3.1")
-        if not args.notes.is_file():
-            raise PlayError(f"Release notes are missing: {args.notes}")
-        notes = args.notes.read_text().strip()
+        notes = sys.stdin.read().strip()
         if not 0 < len(notes) <= MAX_NOTES:
             raise PlayError(f"Release notes must have 1 to {MAX_NOTES} characters, not {len(notes)}")
-        release(args.target, args.version, notes, args.bundles, args.restart_review, args.dry_run)
+        release(args.target, args.version, notes, args.restart_review, args.dry_run)
     except PlayError as error:
         print(f"::error::{' '.join(str(error).split())}")
         sys.exit(1)

@@ -68,7 +68,7 @@ jobs:
           RESTART_REVIEW: ${{ inputs.restart_review }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
-          args=("$TARGET" "$VERSION" --notes "release-notes/$VERSION.txt" --bundles bundles)
+          args=("$TARGET" "$VERSION")
           if [ "$RESTART_REVIEW" = true ]; then args+=(--restart-review); fi
           if [ "$DRY_RUN" = true ]; then args+=(--dry-run); fi
-          python3 .github/scripts/play_store.py "${args[@]}"
+          python3 .github/scripts/play_store.py "${args[@]}" < "release-notes/$VERSION.txt"
