@@ -3,3 +3,6 @@ internal-docs
 skills-lock.json
 designs
 .DS_Store
+
+# Shared sync module: one build directory per including build
+shared/sync/build/

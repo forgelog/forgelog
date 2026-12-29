@@ -1,0 +1,91 @@
+{
+ "valid": [
+  {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "acks": {
+    "w1": 2000,
+    "w2": 0
+   }
+  },
+  {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "acks": {}
+  }
+ ],
+ "unknown_fields": [
+  {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "acks": {
+    "w1": 2000,
+    "w2": 0
+   },
+   "extra": 1
+  }
+ ],
+ "too_new": [
+  {
+   "protocol_version": 3,
+   "min_reader_version": 4,
+   "acks": {
+    "w1": 2000,
+    "w2": 0
+   }
+  }
+ ],
+ "malformed": [
+  {
+   "name": "negative-revision",
+   "payload": {
+    "protocol_version": 3,
+    "min_reader_version": 3,
+    "acks": {
+     "w1": -1
+    }
+   }
+  },
+  {
+   "name": "blank-id",
+   "payload": {
+    "protocol_version": 3,
+    "min_reader_version": 3,
+    "acks": {
+     "": 1
+    }
+   }
+  },
+  {
+   "name": "revision-is-a-string",
+   "payload": {
+    "protocol_version": 3,
+    "min_reader_version": 3,
+    "acks": {
+     "w1": "5"
+    }
+   }
+  },
+  {
+   "name": "acks-is-a-list",
+   "payload": {
+    "protocol_version": 3,
+    "min_reader_version": 3,
+    "acks": [
+     1
+    ]
+   }
+  },
+  {
+   "name": "missing-min-reader-version",
+   "payload": {
+    "protocol_version": 3,
+    "acks": {}
+   }
+  },
+  {
+   "name": "not-json",
+   "payload_text": "acks"
+  }
+ ]
+}

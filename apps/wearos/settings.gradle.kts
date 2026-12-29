@@ -16,3 +16,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "forgelog-wearos"
 include(":app")
+
+// Shared phone/watch sync logic: plain Kotlin, built by both apps.
+include(":sync")
+project(":sync").projectDir = file("../../shared/sync")

@@ -1,0 +1,664 @@
+{
+ "valid": [
+  {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "id": "r1",
+   "name": "Push",
+   "exercises": [
+    {
+     "id": "re2",
+     "exercise_id": "row",
+     "exercise_name": "Row",
+     "exercise_type": "weight_reps",
+     "position": 1,
+     "sets": [
+      {
+       "id": "rs3",
+       "position": 0,
+       "set_type": "normal",
+       "target_reps": 10
+      }
+     ]
+    },
+    {
+     "id": "re1",
+     "exercise_id": "bench",
+     "exercise_name": "Bench Press",
+     "exercise_type": "weight_reps",
+     "position": 0,
+     "superset_group_id": "g1",
+     "notes": "pause",
+     "sets": [
+      {
+       "id": "rs1",
+       "position": 0,
+       "set_type": "warmup",
+       "target_weight": 40.0,
+       "target_reps": 8
+      },
+      {
+       "id": "rs2",
+       "position": 1,
+       "set_type": "normal",
+       "target_weight": 80.0,
+       "target_reps": 5,
+       "target_duration_seconds": 30,
+       "target_distance_meters": 12.5
+      }
+     ]
+    }
+   ],
+   "records": [
+    {
+     "exercise_id": "bench",
+     "record_type": "max_weight",
+     "value": 100.0
+    },
+    {
+     "exercise_id": "bench",
+     "record_type": "estimated_1rm",
+     "value": 112.5
+    }
+   ]
+  },
+  {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "id": "r1",
+   "name": "Push",
+   "exercises": [],
+   "records": []
+  }
+ ],
+ "unknown_fields": [
+  {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "id": "r1",
+   "name": "Push",
+   "exercises": [
+    {
+     "id": "re2",
+     "exercise_id": "row",
+     "exercise_name": "Row",
+     "exercise_type": "weight_reps",
+     "position": 1,
+     "sets": [
+      {
+       "id": "rs3",
+       "position": 0,
+       "set_type": "normal",
+       "target_reps": 10
+      }
+     ]
+    },
+    {
+     "id": "re1",
+     "exercise_id": "bench",
+     "exercise_name": "Bench Press",
+     "exercise_type": "weight_reps",
+     "position": 0,
+     "superset_group_id": "g1",
+     "notes": "pause",
+     "sets": [
+      {
+       "id": "rs1",
+       "position": 0,
+       "set_type": "warmup",
+       "target_weight": 40.0,
+       "target_reps": 8
+      },
+      {
+       "id": "rs2",
+       "position": 1,
+       "set_type": "normal",
+       "target_weight": 80.0,
+       "target_reps": 5,
+       "target_duration_seconds": 30,
+       "target_distance_meters": 12.5
+      }
+     ]
+    }
+   ],
+   "records": [
+    {
+     "exercise_id": "bench",
+     "record_type": "max_weight",
+     "value": 100.0
+    },
+    {
+     "exercise_id": "bench",
+     "record_type": "estimated_1rm",
+     "value": 112.5
+    }
+   ],
+   "extra": true
+  }
+ ],
+ "too_new": [
+  {
+   "protocol_version": 3,
+   "min_reader_version": 4,
+   "id": "r1",
+   "name": "Push",
+   "exercises": [
+    {
+     "id": "re2",
+     "exercise_id": "row",
+     "exercise_name": "Row",
+     "exercise_type": "weight_reps",
+     "position": 1,
+     "sets": [
+      {
+       "id": "rs3",
+       "position": 0,
+       "set_type": "normal",
+       "target_reps": 10
+      }
+     ]
+    },
+    {
+     "id": "re1",
+     "exercise_id": "bench",
+     "exercise_name": "Bench Press",
+     "exercise_type": "weight_reps",
+     "position": 0,
+     "superset_group_id": "g1",
+     "notes": "pause",
+     "sets": [
+      {
+       "id": "rs1",
+       "position": 0,
+       "set_type": "warmup",
+       "target_weight": 40.0,
+       "target_reps": 8
+      },
+      {
+       "id": "rs2",
+       "position": 1,
+       "set_type": "normal",
+       "target_weight": 80.0,
+       "target_reps": 5,
+       "target_duration_seconds": 30,
+       "target_distance_meters": 12.5
+      }
+     ]
+    }
+   ],
+   "records": [
+    {
+     "exercise_id": "bench",
+     "record_type": "max_weight",
+     "value": 100.0
+    },
+    {
+     "exercise_id": "bench",
+     "record_type": "estimated_1rm",
+     "value": 112.5
+    }
+   ]
+  }
+ ],
+ "malformed": [
+  {
+   "name": "blank-id",
+   "payload": {
+    "protocol_version": 3,
+    "min_reader_version": 3,
+    "id": "",
+    "name": "Push",
+    "exercises": [
+     {
+      "id": "re2",
+      "exercise_id": "row",
+      "exercise_name": "Row",
+      "exercise_type": "weight_reps",
+      "position": 1,
+      "sets": [
+       {
+        "id": "rs3",
+        "position": 0,
+        "set_type": "normal",
+        "target_reps": 10
+       }
+      ]
+     },
+     {
+      "id": "re1",
+      "exercise_id": "bench",
+      "exercise_name": "Bench Press",
+      "exercise_type": "weight_reps",
+      "position": 0,
+      "superset_group_id": "g1",
+      "notes": "pause",
+      "sets": [
+       {
+        "id": "rs1",
+        "position": 0,
+        "set_type": "warmup",
+        "target_weight": 40.0,
+        "target_reps": 8
+       },
+       {
+        "id": "rs2",
+        "position": 1,
+        "set_type": "normal",
+        "target_weight": 80.0,
+        "target_reps": 5,
+        "target_duration_seconds": 30,
+        "target_distance_meters": 12.5
+       }
+      ]
+     }
+    ],
+    "records": [
+     {
+      "exercise_id": "bench",
+      "record_type": "max_weight",
+      "value": 100.0
+     },
+     {
+      "exercise_id": "bench",
+      "record_type": "estimated_1rm",
+      "value": 112.5
+     }
+    ]
+   }
+  },
+  {
+   "name": "negative-position",
+   "payload": {
+    "protocol_version": 3,
+    "min_reader_version": 3,
+    "id": "r1",
+    "name": "Push",
+    "exercises": [
+     {
+      "id": "re2",
+      "exercise_id": "row",
+      "exercise_name": "Row",
+      "exercise_type": "weight_reps",
+      "position": -1,
+      "sets": [
+       {
+        "id": "rs3",
+        "position": 0,
+        "set_type": "normal",
+        "target_reps": 10
+       }
+      ]
+     },
+     {
+      "id": "re1",
+      "exercise_id": "bench",
+      "exercise_name": "Bench Press",
+      "exercise_type": "weight_reps",
+      "position": 0,
+      "superset_group_id": "g1",
+      "notes": "pause",
+      "sets": [
+       {
+        "id": "rs1",
+        "position": 0,
+        "set_type": "warmup",
+        "target_weight": 40.0,
+        "target_reps": 8
+       },
+       {
+        "id": "rs2",
+        "position": 1,
+        "set_type": "normal",
+        "target_weight": 80.0,
+        "target_reps": 5,
+        "target_duration_seconds": 30,
+        "target_distance_meters": 12.5
+       }
+      ]
+     }
+    ],
+    "records": [
+     {
+      "exercise_id": "bench",
+      "record_type": "max_weight",
+      "value": 100.0
+     },
+     {
+      "exercise_id": "bench",
+      "record_type": "estimated_1rm",
+      "value": 112.5
+     }
+    ]
+   }
+  },
+  {
+   "name": "duplicate-set-ids",
+   "payload": {
+    "protocol_version": 3,
+    "min_reader_version": 3,
+    "id": "r1",
+    "name": "Push",
+    "exercises": [
+     {
+      "id": "re2",
+      "exercise_id": "row",
+      "exercise_name": "Row",
+      "exercise_type": "weight_reps",
+      "position": 1,
+      "sets": [
+       {
+        "id": "rs3",
+        "position": 0,
+        "set_type": "normal",
+        "target_reps": 10
+       },
+       {
+        "id": "rs3",
+        "position": 5,
+        "set_type": "normal"
+       }
+      ]
+     },
+     {
+      "id": "re1",
+      "exercise_id": "bench",
+      "exercise_name": "Bench Press",
+      "exercise_type": "weight_reps",
+      "position": 0,
+      "superset_group_id": "g1",
+      "notes": "pause",
+      "sets": [
+       {
+        "id": "rs1",
+        "position": 0,
+        "set_type": "warmup",
+        "target_weight": 40.0,
+        "target_reps": 8
+       },
+       {
+        "id": "rs2",
+        "position": 1,
+        "set_type": "normal",
+        "target_weight": 80.0,
+        "target_reps": 5,
+        "target_duration_seconds": 30,
+        "target_distance_meters": 12.5
+       }
+      ]
+     }
+    ],
+    "records": [
+     {
+      "exercise_id": "bench",
+      "record_type": "max_weight",
+      "value": 100.0
+     },
+     {
+      "exercise_id": "bench",
+      "record_type": "estimated_1rm",
+      "value": 112.5
+     }
+    ]
+   }
+  },
+  {
+   "name": "duplicate-exercise-ids",
+   "payload": {
+    "protocol_version": 3,
+    "min_reader_version": 3,
+    "id": "r1",
+    "name": "Push",
+    "exercises": [
+     {
+      "id": "re2",
+      "exercise_id": "row",
+      "exercise_name": "Row",
+      "exercise_type": "weight_reps",
+      "position": 1,
+      "sets": [
+       {
+        "id": "rs3",
+        "position": 0,
+        "set_type": "normal",
+        "target_reps": 10
+       }
+      ]
+     },
+     {
+      "id": "re2",
+      "exercise_id": "bench",
+      "exercise_name": "Bench Press",
+      "exercise_type": "weight_reps",
+      "position": 0,
+      "superset_group_id": "g1",
+      "notes": "pause",
+      "sets": [
+       {
+        "id": "rs1",
+        "position": 0,
+        "set_type": "warmup",
+        "target_weight": 40.0,
+        "target_reps": 8
+       },
+       {
+        "id": "rs2",
+        "position": 1,
+        "set_type": "normal",
+        "target_weight": 80.0,
+        "target_reps": 5,
+        "target_duration_seconds": 30,
+        "target_distance_meters": 12.5
+       }
+      ]
+     }
+    ],
+    "records": [
+     {
+      "exercise_id": "bench",
+      "record_type": "max_weight",
+      "value": 100.0
+     },
+     {
+      "exercise_id": "bench",
+      "record_type": "estimated_1rm",
+      "value": 112.5
+     }
+    ]
+   }
+  },
+  {
+   "name": "missing-set-type",
+   "payload": {
+    "protocol_version": 3,
+    "min_reader_version": 3,
+    "id": "r1",
+    "name": "Push",
+    "exercises": [
+     {
+      "id": "re2",
+      "exercise_id": "row",
+      "exercise_name": "Row",
+      "exercise_type": "weight_reps",
+      "position": 1,
+      "sets": [
+       {
+        "id": "rs3",
+        "position": 0,
+        "target_reps": 10
+       }
+      ]
+     },
+     {
+      "id": "re1",
+      "exercise_id": "bench",
+      "exercise_name": "Bench Press",
+      "exercise_type": "weight_reps",
+      "position": 0,
+      "superset_group_id": "g1",
+      "notes": "pause",
+      "sets": [
+       {
+        "id": "rs1",
+        "position": 0,
+        "set_type": "warmup",
+        "target_weight": 40.0,
+        "target_reps": 8
+       },
+       {
+        "id": "rs2",
+        "position": 1,
+        "set_type": "normal",
+        "target_weight": 80.0,
+        "target_reps": 5,
+        "target_duration_seconds": 30,
+        "target_distance_meters": 12.5
+       }
+      ]
+     }
+    ],
+    "records": [
+     {
+      "exercise_id": "bench",
+      "record_type": "max_weight",
+      "value": 100.0
+     },
+     {
+      "exercise_id": "bench",
+      "record_type": "estimated_1rm",
+      "value": 112.5
+     }
+    ]
+   }
+  },
+  {
+   "name": "record-value-is-a-string",
+   "payload": {
+    "protocol_version": 3,
+    "min_reader_version": 3,
+    "id": "r1",
+    "name": "Push",
+    "exercises": [
+     {
+      "id": "re2",
+      "exercise_id": "row",
+      "exercise_name": "Row",
+      "exercise_type": "weight_reps",
+      "position": 1,
+      "sets": [
+       {
+        "id": "rs3",
+        "position": 0,
+        "set_type": "normal",
+        "target_reps": 10
+       }
+      ]
+     },
+     {
+      "id": "re1",
+      "exercise_id": "bench",
+      "exercise_name": "Bench Press",
+      "exercise_type": "weight_reps",
+      "position": 0,
+      "superset_group_id": "g1",
+      "notes": "pause",
+      "sets": [
+       {
+        "id": "rs1",
+        "position": 0,
+        "set_type": "warmup",
+        "target_weight": 40.0,
+        "target_reps": 8
+       },
+       {
+        "id": "rs2",
+        "position": 1,
+        "set_type": "normal",
+        "target_weight": 80.0,
+        "target_reps": 5,
+        "target_duration_seconds": 30,
+        "target_distance_meters": 12.5
+       }
+      ]
+     }
+    ],
+    "records": [
+     {
+      "exercise_id": "bench",
+      "record_type": "max_weight",
+      "value": "x"
+     },
+     {
+      "exercise_id": "bench",
+      "record_type": "estimated_1rm",
+      "value": 112.5
+     }
+    ]
+   }
+  },
+  {
+   "name": "name-is-null",
+   "payload": {
+    "protocol_version": 3,
+    "min_reader_version": 3,
+    "id": "r1",
+    "name": null,
+    "exercises": [
+     {
+      "id": "re2",
+      "exercise_id": "row",
+      "exercise_name": "Row",
+      "exercise_type": "weight_reps",
+      "position": 1,
+      "sets": [
+       {
+        "id": "rs3",
+        "position": 0,
+        "set_type": "normal",
+        "target_reps": 10
+       }
+      ]
+     },
+     {
+      "id": "re1",
+      "exercise_id": "bench",
+      "exercise_name": "Bench Press",
+      "exercise_type": "weight_reps",
+      "position": 0,
+      "superset_group_id": "g1",
+      "notes": "pause",
+      "sets": [
+       {
+        "id": "rs1",
+        "position": 0,
+        "set_type": "warmup",
+        "target_weight": 40.0,
+        "target_reps": 8
+       },
+       {
+        "id": "rs2",
+        "position": 1,
+        "set_type": "normal",
+        "target_weight": 80.0,
+        "target_reps": 5,
+        "target_duration_seconds": 30,
+        "target_distance_meters": 12.5
+       }
+      ]
+     }
+    ],
+    "records": [
+     {
+      "exercise_id": "bench",
+      "record_type": "max_weight",
+      "value": 100.0
+     },
+     {
+      "exercise_id": "bench",
+      "record_type": "estimated_1rm",
+      "value": 112.5
+     }
+    ]
+   }
+  }
+ ]
+}

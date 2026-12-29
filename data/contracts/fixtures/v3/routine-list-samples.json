@@ -1,0 +1,145 @@
+{
+ "valid": [
+  {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "published_at_ms": 5000,
+   "routines": [
+    {
+     "id": "r2",
+     "hash": "00000000000000aa"
+    },
+    {
+     "id": "r1",
+     "hash": "00000000000000bb"
+    }
+   ]
+  },
+  {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "published_at_ms": 5000,
+   "routines": []
+  }
+ ],
+ "unknown_fields": [
+  {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "published_at_ms": 5000,
+   "routines": [
+    {
+     "id": "r2",
+     "hash": "00000000000000aa"
+    },
+    {
+     "id": "r1",
+     "hash": "00000000000000bb"
+    }
+   ],
+   "extra": {
+    "a": 1
+   }
+  }
+ ],
+ "too_new": [
+  {
+   "protocol_version": 3,
+   "min_reader_version": 9,
+   "published_at_ms": 5000,
+   "routines": [
+    {
+     "id": "r2",
+     "hash": "00000000000000aa"
+    },
+    {
+     "id": "r1",
+     "hash": "00000000000000bb"
+    }
+   ]
+  }
+ ],
+ "malformed": [
+  {
+   "name": "negative-published-at",
+   "payload": {
+    "protocol_version": 3,
+    "min_reader_version": 3,
+    "published_at_ms": -1,
+    "routines": [
+     {
+      "id": "r2",
+      "hash": "00000000000000aa"
+     },
+     {
+      "id": "r1",
+      "hash": "00000000000000bb"
+     }
+    ]
+   }
+  },
+  {
+   "name": "blank-hash",
+   "payload": {
+    "protocol_version": 3,
+    "min_reader_version": 3,
+    "published_at_ms": 5000,
+    "routines": [
+     {
+      "id": "r1",
+      "hash": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "duplicate-ids",
+   "payload": {
+    "protocol_version": 3,
+    "min_reader_version": 3,
+    "published_at_ms": 5000,
+    "routines": [
+     {
+      "id": "r1",
+      "hash": "a"
+     },
+     {
+      "id": "r1",
+      "hash": "b"
+     }
+    ]
+   }
+  },
+  {
+   "name": "missing-published-at",
+   "payload": {
+    "protocol_version": 3,
+    "min_reader_version": 3,
+    "routines": [
+     {
+      "id": "r2",
+      "hash": "00000000000000aa"
+     },
+     {
+      "id": "r1",
+      "hash": "00000000000000bb"
+     }
+    ]
+   }
+  },
+  {
+   "name": "id-is-a-number",
+   "payload": {
+    "protocol_version": 3,
+    "min_reader_version": 3,
+    "published_at_ms": 5000,
+    "routines": [
+     {
+      "id": 1,
+      "hash": "a"
+     }
+    ]
+   }
+  }
+ ]
+}
