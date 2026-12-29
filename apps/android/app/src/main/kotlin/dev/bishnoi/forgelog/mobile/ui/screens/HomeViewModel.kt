@@ -4,6 +4,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.bishnoi.forgelog.core.application.StartOrResumeResult
 import dev.bishnoi.forgelog.core.db.RoutineSummary
 import dev.bishnoi.forgelog.core.domain.RoutineTemplate
 import dev.bishnoi.forgelog.core.sync.WorkoutSyncSignal
@@ -142,25 +143,30 @@ class HomeViewModel(private val services: AppServices) : ViewModel() {
                 showError("Could not start workout.")
                 return@launch
             }
-            if (!result.resumed) {
-                onOpenActiveWorkout(result.workout.id)
-                return@launch
-            }
-            val workoutId = result.workout.id
-            mutableState.update {
-                it.copy(
-                    alert = ForgeAlertState(
-                        title = "Workout in progress",
-                        message = "You have an active workout. Resume it or discard it to start this routine.",
-                        buttons = listOf(
-                            ForgeAlertButton("Resume") { onOpenActiveWorkout(workoutId) },
-                            ForgeAlertButton("Discard & start", destructive = true) {
-                                discardAndStart(workoutId, routine, onOpenActiveWorkout)
-                            },
-                        ),
+            openOrAsk(result, routine, onOpenActiveWorkout)
+        }
+    }
+
+    /** Two workouts can be active after a sync, so discarding one may only uncover the other: then this asks again. */
+    private fun openOrAsk(result: StartOrResumeResult, routine: RoutineSummary, onOpenActiveWorkout: (String) -> Unit) {
+        val workoutId = result.workout.id
+        if (!result.resumed) {
+            onOpenActiveWorkout(workoutId)
+            return
+        }
+        mutableState.update {
+            it.copy(
+                alert = ForgeAlertState(
+                    title = "Workout in progress",
+                    message = "You have an active workout. Resume it or discard it to start this routine.",
+                    buttons = listOf(
+                        ForgeAlertButton("Resume") { onOpenActiveWorkout(workoutId) },
+                        ForgeAlertButton("Discard & start", destructive = true) {
+                            discardAndStart(workoutId, routine, onOpenActiveWorkout)
+                        },
                     ),
-                )
-            }
+                ),
+            )
         }
     }
 
@@ -169,8 +175,7 @@ class HomeViewModel(private val services: AppServices) : ViewModel() {
             try {
                 val activeWorkout = services.activeWorkout()
                 activeWorkout.discardWorkout(workoutId)
-                val fresh = activeWorkout.startOrResumeWorkout(routine.id)
-                onOpenActiveWorkout(fresh.workout.id)
+                openOrAsk(activeWorkout.startOrResumeWorkout(routine.id), routine, onOpenActiveWorkout)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

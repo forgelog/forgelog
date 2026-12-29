@@ -8,8 +8,9 @@ app supplies only storage and transport.
 ## Stamps
 
 Every value that can change carries a stamp: `"<ms>:<writer>"`, where writer is `phone` or `watch`.
-A new stamp is `max(now, highest ms anywhere in the record + 1)`, so an edit always outranks
-everything its author had seen, even when a clock is wrong. Stamps order by ms, then by writer name.
+A new stamp is `max(now, highest ms anywhere in the record + 1)`, `seen_ms` (below) included, so an
+edit always outranks everything its author had seen, even when a clock is wrong. Stamps order by ms,
+then by writer name.
 
 ## Workout record
 
@@ -34,8 +35,12 @@ One JSON object per workout: `protocol_version`, `min_reader_version`, `workout_
 - Entries are matched by id; one that only one side has is kept.
 - Each value: the higher stamp wins. Equal stamps with different values (which a correct
   app never produces) resolve by comparing the encoded values.
-- Deleted wins over anything and is permanent. `deleted_at` becomes the highest stamp of everything
-  it replaced, so a later edit still outranks all that was seen, even after a backwards clock jump.
+- Deleted wins over anything and is permanent, and keeps its own stamp, so the device that deleted
+  something still knows it has to send that. Of two deletions the higher stamp wins.
+- A deletion drops the stamps of what it replaced. If one of them was the highest in the record, the
+  record keeps that ms in `seen_ms`, and the next stamp is above it even after a backwards clock
+  jump. `seen_ms` is absent when a stamp in the record is as high.
+- A discard also applies to sets the other device logged before it knew. Only a finish keeps them.
 - Lifecycle: finished beats discarded beats active; within one kind the higher stamp wins.
   Finishing does not freeze the workout: sets the other device logged still merge in.
 - The saved end time is the later of `ended_at_ms` and the last completed set.
@@ -63,7 +68,8 @@ Each device writes only its own items.
 - On receiving a copy: merge, save, then acknowledge. A copy that cannot be read or saved is logged
   and not acknowledged, so its author keeps it. One bad workout never blocks another.
 - An item is removed once its workout is finished or discarded and its revision is acknowledged.
-  While a workout is active the item stays, so a reinstalled app gets it back.
+  While a workout is active the item stays, so a reinstalled app gets back what the other device
+  last published. Edits the reinstalled app itself had made are not echoed, so those can be missing.
 - An acknowledgement is dropped once the item it refers to is gone.
 - After closing and acknowledging a workout the watch drops it and remembers only its id, so a late
   copy cannot reopen it. The phone keeps its records.

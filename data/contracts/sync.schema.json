@@ -59,6 +59,10 @@
         "fields"
       ],
       "properties": {
+        "seen_ms": {
+          "description": "Highest ms seen, present only when above every stamp in the record.",
+          "$ref": "#/definitions/ms"
+        },
         "protocol_version": {
           "$ref": "#/definitions/protocolVersion"
         },

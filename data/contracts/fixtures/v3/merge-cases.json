@@ -419,6 +419,7 @@
    "min_reader_version": 3,
    "workout_id": "w1",
    "started_at_ms": 1000,
+   "seen_ms": 1900,
    "lifecycle": {
     "state": "active",
     "at": "1000:watch"
@@ -447,7 +448,7 @@
       },
       {
        "id": "s2",
-       "deleted_at": "1900:watch"
+       "deleted_at": "1500:phone"
       }
      ]
     }
@@ -794,6 +795,7 @@
    "min_reader_version": 3,
    "workout_id": "w1",
    "started_at_ms": 1000,
+   "seen_ms": 2500,
    "lifecycle": {
     "state": "finished",
     "at": "2000:watch",

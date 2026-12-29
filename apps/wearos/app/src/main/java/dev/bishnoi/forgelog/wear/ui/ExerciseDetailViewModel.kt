@@ -59,39 +59,43 @@ class ExerciseDetailViewModel(
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ExerciseDetailUiState())
 
+    /** True once the exercise is gone, e.g. the phone deleted it or finished the workout: the screen leaves. */
+    val isGone: StateFlow<Boolean> = exerciseFlow.map { it == null }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
     fun nextSet() { currentIndex.value += 1 }
     fun prevSet() { currentIndex.value = (currentIndex.value - 1).coerceAtLeast(0) }
 
     fun updateValues(setId: String, weight: Double?, reps: Int?) {
         if (latestSets.none { it.id == setId }) return
-        viewModelScope.launch { workouts.updateSetValues(setId, weight, reps) }
+        viewModelScope.launch { ignoringStaleEdit { workouts.updateSetValues(setId, weight, reps) } }
     }
 
     fun updateDuration(setId: String, durationSeconds: Int?) {
         if (latestSets.none { it.id == setId }) return
-        viewModelScope.launch { workouts.updateSetDuration(setId, durationSeconds) }
+        viewModelScope.launch { ignoringStaleEdit { workouts.updateSetDuration(setId, durationSeconds) } }
     }
 
     fun updateDistance(setId: String, distanceMeters: Double?) {
         if (latestSets.none { it.id == setId }) return
-        viewModelScope.launch { workouts.updateSetDistance(setId, distanceMeters) }
+        viewModelScope.launch { ignoringStaleEdit { workouts.updateSetDistance(setId, distanceMeters) } }
     }
 
     fun markDone(setId: String) {
         if (latestSets.none { it.id == setId }) return
         viewModelScope.launch {
-            val improved = workouts.markSetCompleted(setId, true)
+            val improved = ignoringStaleEdit { workouts.markSetCompleted(setId, true) }.orEmpty()
             if (improved.isNotEmpty()) prEvents.emit(improved)
         }
     }
 
-    fun addSet() { viewModelScope.launch { workouts.addSet(workoutExerciseId) } }
-    fun removeSet(setId: String) { viewModelScope.launch { workouts.removeSet(setId) } }
-    fun cycleSetType(setId: String) { viewModelScope.launch { workouts.cycleSetType(setId) } }
+    fun addSet() { viewModelScope.launch { ignoringStaleEdit { workouts.addSet(workoutExerciseId) } } }
+    fun removeSet(setId: String) { viewModelScope.launch { ignoringStaleEdit { workouts.removeSet(setId) } } }
+    fun cycleSetType(setId: String) { viewModelScope.launch { ignoringStaleEdit { workouts.cycleSetType(setId) } } }
 
     fun deleteExercise(onDone: () -> Unit) {
         viewModelScope.launch {
-            workouts.deleteExercise(workoutExerciseId)
+            ignoringStaleEdit { workouts.deleteExercise(workoutExerciseId) }
             onDone()
         }
     }

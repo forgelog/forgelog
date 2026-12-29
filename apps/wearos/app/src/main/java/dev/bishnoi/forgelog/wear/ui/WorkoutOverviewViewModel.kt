@@ -44,6 +44,10 @@ class WorkoutOverviewViewModel(
         rows.mapIndexed { index, row -> row.copy(isCurrent = index == currentIndex) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    /** True once this is no longer the workout to show, e.g. the phone finished it: the screen leaves. */
+    val isGone: StateFlow<Boolean> = workouts.activeWorkout.map { it?.id != workoutId }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
     val elapsedSeconds: StateFlow<Long> = flow {
         val start = workouts.currentActiveWorkout()?.takeIf { it.id == workoutId }
             ?.let { runCatching { Instant.parse(it.startedAt) }.getOrNull() }
@@ -55,14 +59,14 @@ class WorkoutOverviewViewModel(
 
     fun finishWorkout(onDone: () -> Unit) {
         viewModelScope.launch {
-            finishWorkoutUseCase(workoutId)
+            ignoringStaleEdit { finishWorkoutUseCase(workoutId) }
             onDone()
         }
     }
 
     fun discardWorkout(onDone: () -> Unit) {
         viewModelScope.launch {
-            workouts.discardWorkout(workoutId)
+            ignoringStaleEdit { workouts.discardWorkout(workoutId) }
             onDone()
         }
     }

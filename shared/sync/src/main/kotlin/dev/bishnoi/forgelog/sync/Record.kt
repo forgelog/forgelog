@@ -27,6 +27,11 @@ data class WorkoutRecord(
     val lifecycle: Stamped<Lifecycle>,
     val fields: WorkoutFields,
     val exercises: List<ExerciseEntry>,
+    /**
+     * Highest ms this record has seen, kept only when it is above every stamp still in it (a merged
+     * deletion drops the stamps of what it replaced). Null otherwise, so equal states stay equal.
+     */
+    val seenMs: Long? = null,
 ) {
     val isActive: Boolean get() = lifecycle.value is Lifecycle.Active
 }
@@ -100,17 +105,17 @@ private fun SetEntry.stamps(): Sequence<Stamp> = when (this) {
     )
 }
 
-/** Highest stamp in the entry, nested sets included. */
-internal fun ExerciseEntry.latestStamp(): Stamp = stamps().max()
-
-internal fun SetEntry.latestStamp(): Stamp = stamps().max()
-
 /** Highest ms [writer] stamped anywhere in the record, or null if it never edited it. */
 fun WorkoutRecord.revision(writer: Writer): Long? =
     allStamps().filter { it.writer == writer }.maxOfOrNull { it.ms }
 
 /** The stamp for the next local edit: it outranks everything this record has seen, whatever the clock says. */
 fun WorkoutRecord.nextStamp(nowMs: Long, writer: Writer): Stamp {
-    val highest = allStamps().maxOfOrNull { it.ms } ?: -1L
-    return Stamp(maxOf(nowMs, highest + 1), writer)
+    return Stamp(maxOf(nowMs, highestMs() + 1), writer)
 }
+
+internal fun WorkoutRecord.highestMs(): Long = maxOf(seenMs ?: -1L, allStamps().maxOf { it.ms })
+
+/** This record remembering that [ms] was seen, in the normal form described at [WorkoutRecord.seenMs]. */
+internal fun WorkoutRecord.havingSeen(ms: Long): WorkoutRecord =
+    copy(seenMs = ms.takeIf { seen -> seen > allStamps().maxOf { it.ms } })

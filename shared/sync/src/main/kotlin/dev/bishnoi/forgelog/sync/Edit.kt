@@ -2,8 +2,9 @@ package dev.bishnoi.forgelog.sync
 
 // Pure local edits shared by both apps, so stamping rules exist once. Every edit uses one fresh
 // stamp (see nextStamp) for the values it changes; values that stay the same keep their stamp, and
-// an edit that changes nothing returns the same record. Editing a record that is not active, or an
-// unknown or deleted id, throws IllegalArgumentException.
+// an edit that changes nothing returns the same record. The fresh stamp is above `seenMs`, so an edit
+// clears it. Editing a record that is not active, or an unknown or deleted id, throws
+// IllegalArgumentException.
 
 data class NewSet(
     val id: String,
@@ -78,7 +79,7 @@ fun WorkoutRecord.addExercise(nowMs: Long, writer: Writer, exercise: NewExercise
     requireActive()
     val stamp = nextStamp(nowMs, writer)
     val position = exercise.position ?: nextPosition(exercises.filterIsInstance<ExerciseEntry.Live>().map { it.position.value })
-    val next = copy(exercises = (exercises + buildExercise(exercise, position, stamp)).sortedBy { it.id })
+    val next = copy(seenMs = null, exercises = (exercises + buildExercise(exercise, position, stamp)).sortedBy { it.id })
     requireUniqueIds(next.exercises)
     return next
 }
@@ -135,7 +136,7 @@ fun WorkoutRecord.deleteExercise(nowMs: Long, writer: Writer, exerciseId: String
     requireActive()
     liveExercise(exerciseId)
     val tombstone = ExerciseEntry.Deleted(exerciseId, nextStamp(nowMs, writer))
-    return copy(exercises = exercises.map { if (it.id == exerciseId) tombstone else it })
+    return copy(seenMs = null, exercises = exercises.map { if (it.id == exerciseId) tombstone else it })
 }
 
 /** [order] must list every live exercise exactly once; only exercises whose position changes are stamped. */
@@ -157,7 +158,7 @@ fun WorkoutRecord.reorderExercises(nowMs: Long, writer: Writer, order: List<Stri
             entry
         }
     }
-    return if (changed) copy(exercises = next) else this
+    return if (changed) copy(seenMs = null, exercises = next) else this
 }
 
 /** Moves one exercise up or down the displayed order (negative = up); out of range is a no-op. */
@@ -177,19 +178,19 @@ fun WorkoutRecord.moveExercise(nowMs: Long, writer: Writer, exerciseId: String, 
 fun WorkoutRecord.rename(nowMs: Long, writer: Writer, name: String): WorkoutRecord {
     requireActive()
     if (fields.name.value == name) return this
-    return copy(fields = fields.copy(name = Stamped(name, nextStamp(nowMs, writer))))
+    return copy(seenMs = null, fields = fields.copy(name = Stamped(name, nextStamp(nowMs, writer))))
 }
 
 /** Ends the workout; `ended_at_ms` is the finish stamp's ms. */
 fun WorkoutRecord.finish(nowMs: Long, writer: Writer): WorkoutRecord {
     requireActive()
     val stamp = nextStamp(nowMs, writer)
-    return copy(lifecycle = Stamped(Lifecycle.Finished(stamp.ms), stamp))
+    return copy(seenMs = null, lifecycle = Stamped(Lifecycle.Finished(stamp.ms), stamp))
 }
 
 fun WorkoutRecord.discard(nowMs: Long, writer: Writer): WorkoutRecord {
     requireActive()
-    return copy(lifecycle = Stamped(Lifecycle.Discarded, nextStamp(nowMs, writer)))
+    return copy(seenMs = null, lifecycle = Stamped(Lifecycle.Discarded, nextStamp(nowMs, writer)))
 }
 
 private fun WorkoutRecord.requireActive() = require(isActive) { "Workout $workoutId is not active" }
@@ -215,7 +216,7 @@ private fun WorkoutRecord.liveSet(setId: String): Pair<ExerciseEntry.Live, SetEn
 }
 
 private fun WorkoutRecord.replaceExercise(updated: ExerciseEntry.Live): WorkoutRecord =
-    copy(exercises = exercises.map { if (it.id == updated.id) updated else it })
+    copy(seenMs = null, exercises = exercises.map { if (it.id == updated.id) updated else it })
 
 private fun WorkoutRecord.replaceSet(exercise: ExerciseEntry.Live, old: SetEntry.Live, new: SetEntry.Live): WorkoutRecord =
     if (new == old) this else replaceExercise(exercise.copy(sets = exercise.sets.map { if (it.id == old.id) new else it }))

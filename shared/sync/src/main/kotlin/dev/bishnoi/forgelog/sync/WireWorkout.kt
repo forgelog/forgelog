@@ -17,6 +17,7 @@ internal class WorkoutDto(
     val lifecycle: LifecycleDto,
     val fields: FieldsDto,
     val exercises: List<ExerciseDto> = emptyList(),
+    @SerialName("seen_ms") val seenMs: Long? = null,
 )
 
 @Serializable
@@ -117,6 +118,7 @@ private fun WorkoutRecord.toDto(): WorkoutDto {
             changes = fieldsChanges,
         ),
         exercises = exercises.sortedBy { it.id }.map { it.toDto() },
+        seenMs = seenMs,
     )
 }
 
@@ -191,6 +193,7 @@ private class StampSource(at: String?, private val changes: Map<String, String>?
 private fun WorkoutDto.toRecord(): WorkoutRecord {
     require(workoutId.isNotBlank()) { "blank workout_id" }
     requireNotNegative(startedAtMs, "started_at_ms")
+    requireNotNegative(seenMs, "seen_ms")
     val lifecycleStamp = parseStamp(lifecycle.at, "lifecycle.at")
     val state = when (lifecycle.state) {
         "active" -> Lifecycle.Active
@@ -220,7 +223,7 @@ private fun WorkoutDto.toRecord(): WorkoutRecord {
             bodyweightKg = Stamped(fields.bodyweightKg, fieldStamps.of("bodyweight_kg")),
         ),
         exercises = exerciseEntries,
-    )
+    ).havingSeen(seenMs ?: -1L)
 }
 
 private fun ExerciseDto.toEntry(): ExerciseEntry {

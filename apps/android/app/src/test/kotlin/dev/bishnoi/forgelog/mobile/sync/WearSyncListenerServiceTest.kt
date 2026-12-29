@@ -83,7 +83,8 @@ class WearSyncListenerServiceTest {
         // No waiting or polling: the work was finished inside the call.
         assertEquals("Push Day", activeName())
         assertEquals(mapOf("w1" to workout.revision(Writer.WATCH)), savedAcks())
-        assertEquals("the reference data is only published when asked for", null, layer.entry(SyncPaths.ROUTINES))
+        // The workout may have set new records, so the watch's routines are brought up to date too.
+        assertNotNull(layer.entry(SyncPaths.ROUTINES))
     }
 
     @Test

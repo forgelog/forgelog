@@ -40,8 +40,10 @@ class DataLayerTransport(
 
     override suspend fun ownPublished(): Set<String> {
         val prefix = SyncPaths.workoutPrefix(Writer.WATCH)
+        // Another watch on the same phone uses the same paths: only this node's items are ours.
+        val node = call { client.localNodeId() }
         return call { client.items(prefix) }
-            .filter { it.path.startsWith(prefix) && it.path.length > prefix.length }
+            .filter { it.nodeId == node && it.path.startsWith(prefix) && it.path.length > prefix.length }
             .mapTo(HashSet()) { it.path.removePrefix(prefix) }
     }
 

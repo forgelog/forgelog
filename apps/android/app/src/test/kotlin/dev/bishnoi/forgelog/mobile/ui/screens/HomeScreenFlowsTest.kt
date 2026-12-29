@@ -11,8 +11,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
+import dev.bishnoi.forgelog.core.sync.PhoneWorkoutStore
 import dev.bishnoi.forgelog.mobile.AppServices
 import dev.bishnoi.forgelog.mobile.support.AppServicesRule
+import dev.bishnoi.forgelog.sync.Writer
+import dev.bishnoi.forgelog.sync.startWorkout
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -190,6 +193,29 @@ class HomeScreenFlowsTest {
 
         rule.waitForText("Active workout stand-in:", substring = true)
         assertNull(runBlocking { db.store.workouts.getDetail(existing.id) })
+        assertEquals("Guarded Routine", runBlocking { db.store.workouts.getActive() }?.name)
+    }
+
+    @Test
+    fun `discarding one of two active workouts asks about the other before starting the routine`() {
+        runBlocking {
+            db.store.seedRoutineWithBench("Guarded Routine")
+            // Started on each device while they were apart.
+            val store = PhoneWorkoutStore(db.store)
+            store.mergePeer(startWorkout("older", 1_000, Writer.WATCH, "Older"))
+            store.mergePeer(startWorkout("newer", 2_000, Writer.WATCH, "Newer"))
+        }
+        showHome()
+
+        rule.waitForDescription("Start routine Guarded Routine")
+        rule.byLabel("Start routine Guarded Routine").performClick()
+        rule.waitForText("Workout in progress")
+        rule.byText("Discard & start").performClick()
+        rule.waitUntil(10_000) { runBlocking { db.store.workouts.getActive() }?.id == "older" }
+        rule.waitForText("Workout in progress")
+        rule.byText("Discard & start").performClick()
+
+        rule.waitForText("Active workout stand-in:", substring = true)
         assertEquals("Guarded Routine", runBlocking { db.store.workouts.getActive() }?.name)
     }
 

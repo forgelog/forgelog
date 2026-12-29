@@ -43,38 +43,44 @@ class WearSyncListenerService : WearableListenerService() {
     }
 
     internal fun handleDataEvents(events: Iterable<DataEvent>) {
+        var savedWorkout = false
         for (event in events) {
             try {
-                handleDataEvent(event)
+                savedWorkout = handleDataEvent(event) || savedWorkout
             } catch (error: Exception) {
                 // One bad event must not stop the rest of the batch.
                 Log.w(TAG, "Skipping unreadable data event", error)
             }
         }
+        // A finished watch workout can set new records, which the watch compares its next one with.
+        // Without the UI nothing else would publish them.
+        if (savedWorkout) bounded { container().referencePublisher.publish() }
     }
 
-    private fun handleDataEvent(event: DataEvent) {
+    /** Returns true if a watch workout was saved. */
+    private fun handleDataEvent(event: DataEvent): Boolean {
         val item = event.dataItem
-        val path = item.uri.path ?: return
+        val path = item.uri.path ?: return false
         val engine = container().engine
         val workoutPrefix = SyncPaths.workoutPrefix(Writer.WATCH)
         val changed = event.type == DataEvent.TYPE_CHANGED
         when {
             path.startsWith(workoutPrefix) -> {
                 val id = path.removePrefix(workoutPrefix)
-                if (id.isEmpty() || '/' in id) return
+                if (id.isEmpty() || '/' in id) return false
                 if (changed) {
-                    val json = payloadOf(item, path) ?: return
-                    bounded { engine.handlePeerWorkout(json) }
+                    val json = payloadOf(item, path) ?: return false
+                    return bounded { engine.handlePeerWorkout(json) } == true
                 } else {
                     bounded { engine.handlePeerWorkoutRemoved(id) }
                 }
             }
             path == SyncPaths.acks(Writer.WATCH) && changed -> {
-                val json = payloadOf(item, path) ?: return
+                val json = payloadOf(item, path) ?: return false
                 bounded { engine.handlePeerAcks(json) }
             }
         }
+        return false
     }
 
     private fun payloadOf(item: com.google.android.gms.wearable.DataItem, path: String): String? = try {
@@ -91,9 +97,10 @@ class WearSyncListenerService : WearableListenerService() {
         bounded { container().engine.refreshNow() }
     }
 
-    private fun <T> bounded(block: suspend () -> T) {
+    private fun <T : Any> bounded(block: suspend () -> T): T? {
         val finished = runBlocking { withTimeoutOrNull(callbackTimeout) { block() } }
         if (finished == null) Log.w(TAG, "Callback did not finish within $callbackTimeout")
+        return finished
     }
 
     private fun container() = (application as ForgeLogApplication).container

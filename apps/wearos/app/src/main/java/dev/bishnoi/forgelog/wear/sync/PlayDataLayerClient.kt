@@ -26,7 +26,7 @@ class PlayDataLayerClient(context: Context) : DataLayerClient {
     }
 
     override suspend fun delete(path: String) {
-        data.deleteDataItems(uri(path)).await()
+        data.deleteDataItems(uri(path).buildUpon().authority(localNodeId()).build()).await()
     }
 
     override suspend fun items(pathPrefix: String): List<RemoteItem> {

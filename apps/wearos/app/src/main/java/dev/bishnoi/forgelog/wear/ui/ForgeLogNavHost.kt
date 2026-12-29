@@ -96,6 +96,8 @@ fun ForgeLogNavHost() {
             )
             val exercises by vm.exercises.collectAsState()
             val elapsed by vm.elapsedSeconds.collectAsState()
+            val isGone by vm.isGone.collectAsState()
+            LaunchedEffect(isGone) { if (isGone) navController.popBackStack(WearRoutes.WORKOUT, inclusive = true) }
             WorkoutOverviewScreen(
                 exercises = exercises,
                 elapsedSeconds = elapsed,
@@ -124,6 +126,8 @@ fun ForgeLogNavHost() {
                 },
             )
             val state by vm.uiState.collectAsState()
+            val isGone by vm.isGone.collectAsState()
+            LaunchedEffect(isGone) { if (isGone) navController.popBackStack(WearRoutes.EXERCISE, inclusive = true) }
             val context = LocalContext.current
             val currentContext by rememberUpdatedState(context)
             LaunchedEffect(vm) {
@@ -144,7 +148,7 @@ fun ForgeLogNavHost() {
                     addSet = { vm.addSet() },
                     nextSet = { vm.nextSet() },
                     prevSet = { vm.prevSet() },
-                    deleteExercise = { vm.deleteExercise { navController.popBackStack() } },
+                    deleteExercise = { vm.deleteExercise { navController.popBackStack(WearRoutes.EXERCISE, inclusive = true) } },
                 )
             }
             ExerciseDetailScreen(

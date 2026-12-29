@@ -236,7 +236,7 @@ class WorkoutRepository(
         }
     }
 
-    /** Finishes the workout; finishing one that is already finished does nothing. */
+    /** Finishes the workout. One that is finished but not yet acknowledged is left alone; an unknown id throws. */
     suspend fun finishWorkout(workoutId: String) {
         update { current ->
             val record = requireNotNull(current.open[workoutId]) { "Workout not found: $workoutId" }

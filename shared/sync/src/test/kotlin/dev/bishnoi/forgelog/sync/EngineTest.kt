@@ -188,6 +188,69 @@ class EngineTest {
     }
 
     @Test
+    fun aDeletionMadeBeforeALaterPeerEditArrivesIsStillSent() = runTest {
+        val (phone, watch) = pair()
+        phone.store.put(sampleWorkout(exercises = 2, sets = 1, writer = PHONE))
+        phone.engine.refreshNow()
+        settle(phone, watch)
+        // Saved but not published (the process died, or the publish failed) when the watch's later edit is read.
+        phone.store.put(phone.record("w1").deleteExercise(5_000, PHONE, "e0"))
+        watch.edit("w1") { it.setSetCompleted(6_000, WATCH, "e0s0", true) }
+        settle(phone, watch)
+        assertIs<ExerciseEntry.Deleted>(watch.record("w1").exercises.first { it.id == "e0" })
+        assertEquals(phone.record("w1").materialize(), watch.record("w1").materialize())
+    }
+
+    @Test
+    fun aClosedWorkoutIsKeptUntilItsDeletionIsAcknowledged() = runTest {
+        val (phone, watch) = pair(watchDrops = true)
+        phone.store.put(sampleWorkout(exercises = 2, sets = 1, writer = PHONE))
+        phone.engine.refreshNow()
+        settle(phone, watch)
+        watch.store.put(watch.record("w1").deleteExercise(5_000, WATCH, "e0"))
+        phone.edit("w1") { it.setSetCompleted(6_000, PHONE, "e0s0", true).finish(7_000, PHONE) }
+        runCurrent()
+        watch.engine.refreshNow()
+        settle(phone, watch)
+        assertIs<ExerciseEntry.Deleted>(phone.record("w1").exercises.first { it.id == "e0" })
+        assertTrue("w1" in watch.store.closedIds)
+    }
+
+    /** Random edits, publish failures, lost events and restarts through the real engine: both devices show the same in the end. */
+    @Test
+    fun devicesConvergeThroughTheEngine() = runTest {
+        for (seed in 1..300) {
+            val rnd = kotlin.random.Random(seed)
+            val air = Air()
+            val stores = Writer.entries.associateWith { FakeStore(it) }
+            val start = sampleWorkout(writer = PHONE)
+            stores.values.forEach { it.put(start) }
+            val editors = Writer.entries.associateWith { Editor(rnd, it, 1_000, "x") }
+            val skew = Writer.entries.associateWith { rnd.nextLong(-2_000, 2_000) }
+            fun boot(writer: Writer) = Device(writer, air, backgroundScope, store = stores.getValue(writer))
+            val devices = Writer.entries.associateWith { boot(it) }.toMutableMap()
+            repeat(40) {
+                val writer = Writer.entries.random(rnd)
+                val device = devices.getValue(writer)
+                when (rnd.nextInt(6)) {
+                    0, 1, 2 -> {
+                        device.store.put(editors.getValue(writer).edit(device.record("w1"), skew.getValue(writer)))
+                        if (rnd.nextBoolean()) device.engine.onLocalChange()
+                    }
+                    3 -> device.engine.refreshNow()
+                    4 -> if (!device.transport.failPublishFor.remove("w1")) device.transport.failPublishFor += "w1"
+                    else -> devices[writer] = boot(writer)
+                }
+                if (rnd.nextBoolean()) runCurrent()
+            }
+            devices.values.forEach { it.transport.failPublishFor.clear() }
+            settle(devices.getValue(PHONE), devices.getValue(WATCH))
+            val (phone, watch) = Writer.entries.map { stores.getValue(it).records.getValue("w1").copy(seenMs = null) }
+            assertEquals(phone, watch, "seed $seed")
+        }
+    }
+
+    @Test
     fun localChangesCoalesceIntoOnePublish() = runTest {
         val (phone, _) = pair()
         phone.store.put(sampleWorkout(writer = PHONE))

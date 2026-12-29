@@ -66,6 +66,14 @@ class DataLayerTransportTest {
     }
 
     @Test
+    fun `another watch's items are not ours`() = runTest {
+        FakeDataLayerClient("other-watch", layer).put(SyncPaths.workout(Writer.WATCH, "theirs"), PayloadCodec.encode("{}"))
+        transport.publish(phoneStartedWorkout("mine"))
+
+        assertEquals(setOf("mine"), transport.ownPublished())
+    }
+
+    @Test
     fun `no acks item reads as null`() = runTest {
         assertNull(transport.readPeer().acks)
     }

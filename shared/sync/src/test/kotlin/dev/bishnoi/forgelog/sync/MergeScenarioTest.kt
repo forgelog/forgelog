@@ -56,13 +56,14 @@ class MergeScenarioTest {
         val merged = both(phone, base.deleteExercise(2_000, WATCH, "e0"))
         val renamed = merged.rename(3_000, PHONE, "After the clock went back")
         assertTrue(renamed.revision(PHONE)!! > acknowledged)
+        assertTrue(roundTrip(merged).rename(3_000, PHONE, "After a restart").revision(PHONE)!! > acknowledged)
     }
 
     @Test
     fun deleteBeatsALaterEdit() {
         val phone = base.deleteSet(1_500, PHONE, "e0s1")
         val watch = base.updateSetValues(1_900, WATCH, "e0s1", SetValuesPatch(reps = Patch.To(12)))
-        assertIs<SetEntry.Deleted>(both(phone, watch).set("e0s1"))
+        assertEquals(SetEntry.Deleted("e0s1", Stamp(1_500, PHONE)), both(phone, watch).set("e0s1"))
         val exerciseGone = both(base.deleteExercise(1_500, PHONE, "e0"), base.setSetCompleted(1_900, WATCH, "e0s0", true))
         assertIs<ExerciseEntry.Deleted>(exerciseGone.exercises.single())
         // Deletion is permanent: merging an old live copy back changes nothing.

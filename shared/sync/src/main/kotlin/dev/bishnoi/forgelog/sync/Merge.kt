@@ -24,7 +24,7 @@ fun merge(a: WorkoutRecord, b: WorkoutRecord): WorkoutRecord {
             bodyweightKg = pick(a.fields.bodyweightKg, b.fields.bodyweightKg),
         ),
         exercises = mergeExercises(a.exercises, b.exercises),
-    )
+    ).havingSeen(maxOf(a.highestMs(), b.highestMs()))
 }
 
 /** The higher stamp wins; equal stamps with different values compare their JSON text. */
@@ -64,19 +64,14 @@ private fun mergeExercises(a: List<ExerciseEntry>, b: List<ExerciseEntry>): List
     return settleSetIds(byId.values.sortedBy { it.id })
 }
 
+// A deletion keeps its own stamp whatever it replaces: taking over the other device's stamp would
+// make it look like that device's edit, and the deletion would never be sent.
 private fun mergeExercise(a: ExerciseEntry, b: ExerciseEntry): ExerciseEntry = when {
     a is ExerciseEntry.Deleted && b is ExerciseEntry.Deleted -> if (a.deletedAt >= b.deletedAt) a else b
-    a is ExerciseEntry.Deleted -> a.outranking(b.latestStamp())
-    b is ExerciseEntry.Deleted -> b.outranking(a.latestStamp())
+    a is ExerciseEntry.Deleted -> a
+    b is ExerciseEntry.Deleted -> b
     else -> mergeLiveExercise(a as ExerciseEntry.Live, b as ExerciseEntry.Live)
 }
-
-// A deletion keeps the highest stamp it replaced, so merging never lowers the highest stamp in an
-// active record. Otherwise, after a backwards clock jump, a new edit could get a stamp the peer has
-// already acknowledged and would never be sent.
-private fun ExerciseEntry.Deleted.outranking(stamp: Stamp) = copy(deletedAt = maxOf(deletedAt, stamp))
-
-private fun SetEntry.Deleted.outranking(stamp: Stamp) = copy(deletedAt = maxOf(deletedAt, stamp))
 
 private fun mergeLiveExercise(a: ExerciseEntry.Live, b: ExerciseEntry.Live): ExerciseEntry.Live {
     // Identity never changes; if two copies disagree (malformed) keep the larger, so it stays symmetric.
@@ -100,8 +95,8 @@ private fun identityKey(e: ExerciseEntry.Live): String =
 
 private fun mergeSet(a: SetEntry, b: SetEntry): SetEntry = when {
     a is SetEntry.Deleted && b is SetEntry.Deleted -> if (a.deletedAt >= b.deletedAt) a else b
-    a is SetEntry.Deleted -> a.outranking(b.latestStamp())
-    b is SetEntry.Deleted -> b.outranking(a.latestStamp())
+    a is SetEntry.Deleted -> a
+    b is SetEntry.Deleted -> b
     else -> mergeLiveSet(a as SetEntry.Live, b as SetEntry.Live)
 }
 
