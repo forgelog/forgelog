@@ -3,6 +3,7 @@
 ## Repo Map
 
 - `apps/mobile`: Expo React Native app in TypeScript.
+- `apps/android`: Native Android rewrite of `apps/mobile` in Kotlin and Jetpack Compose. Not yet the shipped app: watch sync is missing. Same app id, database file and schema as `apps/mobile`.
 - `apps/wearos`: Wear OS app in Kotlin and Jetpack Compose.
 - `data/contracts`: Shared sync schema and fixtures. Treat this as the contract source of truth for both suites.
 - `apps/mobile/modules/wear-sync`: Expo native bridge for phone-to-watch sync.
@@ -42,6 +43,16 @@
 - `cd apps/mobile && pnpm run test:e2e`
 - `cd apps/mobile && pnpm test --ci --coverage`
 - `cd apps/mobile && pnpm run check:coverage`
+
+## Native Android App
+
+- `core`: Pure JVM module with domain logic, validation, SQLite repositories, use cases and sync payloads.
+- `app`: Compose UI. Screens keep state in ViewModels and reach data through `LocalAppServices`.
+- Until it replaces `apps/mobile`, schema migrations and behavior changes must land in both apps.
+- The exercise catalog is packaged from `apps/mobile/src/db/exercises.seed.json`.
+- Tests: `cd apps/android && ./gradlew :core:test :app:testDebugUnitTest`.
+- Release build: `cd apps/android && ./gradlew :app:assembleRelease`.
+- The Maestro flows in `apps/mobile/.maestro` also run against this app. They clear app data, so always pass `--device`.
 
 ## Wear OS Tests
 
