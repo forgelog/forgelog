@@ -135,7 +135,10 @@ fun ForgeLogNavHost() {
             }
             val setActions = remember(vm) {
                 ExerciseDetailSetActions(
-                    markDone = { setId -> vm.markDone(setId) },
+                    setDone = { setId, done ->
+                        Haptics.confirm(currentContext)
+                        vm.setDone(setId, done)
+                    },
                     updateValues = { setId, weight, reps -> vm.updateValues(setId, weight, reps) },
                     updateDuration = { setId, duration -> vm.updateDuration(setId, duration) },
                     updateDistance = { setId, distance -> vm.updateDistance(setId, distance) },

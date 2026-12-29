@@ -5,9 +5,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -66,6 +70,29 @@ class ExerciseDetailScreenComposeTest {
     }
 
     @Test
+    fun doneButtonShowsWhetherTheSetIsDoneAndTogglesIt() {
+        var state by mutableStateOf(exerciseState(ExerciseType.WEIGHT_REPS))
+        compose.setContent {
+            ExerciseDetailUnderTest(
+                state = state,
+                setDone = { id, done ->
+                    state = state.copy(sets = state.sets.map { if (it.id == id) it.copy(completed = done) else it })
+                },
+            )
+        }
+        val button = compose.onNodeWithContentDescription("Set done")
+        button.assertIsOff()
+
+        button.performClick()
+        button.assertIsOn()
+        compose.onNodeWithText("Set 1 of 1 · Done").assertIsDisplayed()
+
+        button.performClick()
+        button.assertIsOff()
+        compose.onNodeWithText("Set 1 of 1").assertIsDisplayed()
+    }
+
+    @Test
     fun pageOneShowsSetAndExerciseOptions() {
         compose.setContent {
             ExerciseDetailUnderTest(state = exerciseState(ExerciseType.WEIGHT_REPS))
@@ -105,11 +132,14 @@ private fun exerciseState(exerciseType: ExerciseType) = ExerciseDetailUiState(
 private const val BENCH_PRESS = "Bench Press"
 
 @Composable
-private fun ExerciseDetailUnderTest(state: ExerciseDetailUiState) {
+private fun ExerciseDetailUnderTest(
+    state: ExerciseDetailUiState,
+    setDone: (String, Boolean) -> Unit = { _, _ -> },
+) {
     ExerciseDetailScreen(
         state = state,
         setActions = ExerciseDetailSetActions(
-            markDone = {},
+            setDone = setDone,
             updateValues = { _, _, _ -> },
             updateDuration = { _, _ -> },
             updateDistance = { _, _ -> },

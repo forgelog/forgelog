@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.drop
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -30,7 +31,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
-import androidx.wear.compose.material.Button
 import androidx.wear.compose.material.Chip
 import androidx.wear.compose.material.ChipDefaults
 import androidx.wear.compose.material.CompactButton
@@ -39,6 +39,8 @@ import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Picker
 import androidx.wear.compose.material.PickerState
 import androidx.wear.compose.material.Text
+import androidx.wear.compose.material.ToggleButton
+import androidx.wear.compose.material.ToggleButtonDefaults
 import dev.bishnoi.forgelog.wear.logic.ExerciseType
 import dev.bishnoi.forgelog.wear.logic.fieldsForExerciseType
 import dev.bishnoi.forgelog.wear.logic.setTypeLabel
@@ -75,7 +77,7 @@ fun ExerciseDetailScreen(
 }
 
 data class ExerciseDetailSetActions(
-    val markDone: (setId: String) -> Unit,
+    val setDone: (setId: String, done: Boolean) -> Unit,
     val updateValues: (setId: String, weight: Double?, reps: Int?) -> Unit,
     val updateDuration: (setId: String, durationSeconds: Int?) -> Unit,
     val updateDistance: (setId: String, distanceMeters: Double?) -> Unit,
@@ -138,7 +140,8 @@ private fun SetEditorPage(
         val typeLabel = setTypeLabel(set.setType)
         Text(
             text = "Set ${state.currentIndex + 1} of ${state.sets.size}" +
-                if (typeLabel.isNotEmpty()) " · $typeLabel" else "",
+                (if (typeLabel.isNotEmpty()) " · $typeLabel" else "") +
+                (if (set.completed) " · Done" else ""),
             style = MaterialTheme.typography.caption2,
             color = MaterialTheme.colors.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -156,13 +159,31 @@ private fun SetEditorPage(
                 onClick = navigationActions.prevSet,
                 enabled = state.currentIndex > 0,
             ) { Text("‹") }
-            Button(onClick = { setActions.markDone(set.id) }) { Text("✓") }
+            SetDoneToggle(done = set.completed, onDoneChange = { setActions.setDone(set.id, it) })
             CompactButton(
                 onClick = navigationActions.nextSet,
                 enabled = state.currentIndex < state.sets.size - 1,
             ) { Text("›") }
         }
     }
+}
+
+private val DoneGreen = Color(0xFF81C995)
+
+/** Grey while the set is open, green once it is done; tapping again re-opens it. */
+@Composable
+private fun SetDoneToggle(done: Boolean, onDoneChange: (Boolean) -> Unit) {
+    ToggleButton(
+        checked = done,
+        onCheckedChange = onDoneChange,
+        colors = ToggleButtonDefaults.toggleButtonColors(
+            checkedBackgroundColor = DoneGreen,
+            checkedContentColor = Color.Black,
+            uncheckedBackgroundColor = MaterialTheme.colors.surface,
+            uncheckedContentColor = MaterialTheme.colors.onSurfaceVariant,
+        ),
+        modifier = Modifier.semantics { contentDescription = "Set done" },
+    ) { Text("✓") }
 }
 
 @Composable

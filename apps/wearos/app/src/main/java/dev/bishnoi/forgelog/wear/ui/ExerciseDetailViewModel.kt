@@ -81,10 +81,10 @@ class ExerciseDetailViewModel(
         viewModelScope.launch { ignoringStaleEdit { workouts.updateSetDistance(setId, distanceMeters) } }
     }
 
-    fun markDone(setId: String) {
+    fun setDone(setId: String, done: Boolean) {
         if (latestSets.none { it.id == setId }) return
         viewModelScope.launch {
-            val improved = ignoringStaleEdit { workouts.markSetCompleted(setId, true) }.orEmpty()
+            val improved = ignoringStaleEdit { workouts.markSetCompleted(setId, done) }.orEmpty()
             if (improved.isNotEmpty()) prEvents.emit(improved)
         }
     }

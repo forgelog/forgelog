@@ -2,6 +2,9 @@ package dev.bishnoi.forgelog.wear.sync
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.CommonStatusCodes
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -20,7 +23,7 @@ class PlayDataLayerClientTest {
     private val path = "/forgelog-android-test/item"
 
     @Test
-    fun anItemCanBeWrittenReadAndDeleted() = runBlocking {
+    fun anItemCanBeWrittenReadAndDeleted() = withPlayServices {
         val payload = PayloadCodec.encode("""{"hello":"watch"}""")
 
         client.put(path, payload)
@@ -40,7 +43,7 @@ class PlayDataLayerClientTest {
     }
 
     @Test
-    fun sendingWithNoConnectedPhoneReachesNoNode() = runBlocking {
+    fun sendingWithNoConnectedPhoneReachesNoNode() = withPlayServices {
         assertEquals(0, client.send("/forgelog/v3/request-sync"))
     }
 
@@ -49,5 +52,26 @@ class PlayDataLayerClientTest {
         val references = dev.bishnoi.forgelog.wear.data.WearStoreProvider.get(context).references
 
         assertFalse(SyncRequester(client, references, timeoutMs = 2_000).requestSync())
+    }
+
+    /**
+     * Play Services can restart shortly after an emulator's first boot, cutting off the call in
+     * progress. Only that error starts [block] again; every other failure is reported.
+     */
+    private fun withPlayServices(block: suspend () -> Unit) = runBlocking {
+        repeat(MAX_RESTARTS) {
+            try {
+                return@runBlocking block()
+            } catch (e: ApiException) {
+                if (e.statusCode != CommonStatusCodes.CONNECTION_SUSPENDED_DURING_CALL) throw e
+                delay(RESTART_WAIT_MS)
+            }
+        }
+        block()
+    }
+
+    private companion object {
+        const val MAX_RESTARTS = 3
+        const val RESTART_WAIT_MS = 3_000L
     }
 }
