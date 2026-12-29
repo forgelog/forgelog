@@ -219,8 +219,10 @@ jobs:
         include:
           - shard: profile
             flows: apps/android/.maestro/smoke.yaml apps/android/.maestro/first-launch-profile.yaml
-          - shard: routines
-            flows: apps/android/.maestro/routine-crud.yaml apps/android/.maestro/workout-recovery.yaml
+          - shard: routine-crud
+            flows: apps/android/.maestro/routine-crud.yaml
+          - shard: workout-recovery
+            flows: apps/android/.maestro/workout-recovery.yaml
           - shard: workout-log-strength
             flows: apps/android/.maestro/workout-log-strength.yaml
           - shard: workout-log-bodyweight-duration
