@@ -457,6 +457,7 @@ private fun SetRow(
                 onChangeField = { field, raw -> actions.editField(workoutExerciseId, exerciseId, set.id, field, raw) },
                 contentDescriptionForField = { field -> "Workout set ${set.number} ${field.inputLabel} for $exerciseName" },
                 testTagForField = { key -> "workout-set-$exerciseIndex-$setIndex-${key.name.lowercase()}" },
+                resetKey = set.rollbackCount,
             )
         }
         if (set.isRecord) {

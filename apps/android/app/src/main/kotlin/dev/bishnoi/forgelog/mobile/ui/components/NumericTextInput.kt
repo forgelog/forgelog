@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -67,6 +68,7 @@ fun NumericTextInput(
     contentDescription: String? = null,
     testTag: String? = null,
     onFocusChange: ((Boolean) -> Unit)? = null,
+    resetKey: Int = 0,
 ) {
     // Saveable so half-typed text such as "80." is still there when the screen is recreated after
     // another screen was on top of it (navigation restores saveable state for the entry).
@@ -82,6 +84,15 @@ fun NumericTextInput(
         previousValue = value
         val current = draft
         if (current != null && !draftRepresentsValue(current, value)) draft = formatNumericValue(value)
+    }
+
+    // A rejected edit can put the old value back before the new one was ever composed. [value] then
+    // never appears to change, so the parent changes [resetKey] to drop the rejected text.
+    var previousResetKey by remember { mutableIntStateOf(resetKey) }
+    LaunchedEffect(resetKey) {
+        if (previousResetKey == resetKey) return@LaunchedEffect
+        previousResetKey = resetKey
+        if (draft != null) draft = formatNumericValue(value)
     }
 
     // Blur drops the draft one recomposition later, not in the focus callback: when the field

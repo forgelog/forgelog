@@ -34,6 +34,7 @@ fun SetFieldInputs(
     testTagForField: (SetFieldKey) -> String,
     editable: Boolean = true,
     containerModifier: Modifier? = null,
+    resetKey: Int = 0,
 ) {
     val c = ForgeTheme.colors
     val style = inputTextStyle.copy(color = c.fg)
@@ -55,6 +56,7 @@ fun SetFieldInputs(
                     enabled = editable,
                     contentDescription = contentDescriptionForField(field),
                     testTag = testTagForField(field.key),
+                    resetKey = resetKey,
                 )
             }
         }

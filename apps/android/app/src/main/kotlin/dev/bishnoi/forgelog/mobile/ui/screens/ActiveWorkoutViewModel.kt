@@ -29,6 +29,7 @@ import dev.bishnoi.forgelog.mobile.ui.components.FinishWorkoutSheetState
 import dev.bishnoi.forgelog.mobile.ui.components.ForgeAlertButton
 import dev.bishnoi.forgelog.mobile.ui.components.ForgeAlertState
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -60,6 +61,8 @@ data class SetView(
     /** The PREV column text (a dash when there is no earlier set at this position). */
     val previous: String,
     val isRecord: Boolean,
+    /** Changes when a failed save put the stored values back, so inputs drop what was typed. */
+    val rollbackCount: Int,
 ) {
     fun valueFor(key: SetFieldKey): Double? = when (key) {
         SetFieldKey.WEIGHT -> weight
@@ -158,6 +161,7 @@ private data class Model(
     /** exercise id -> PREV text for each set position of the last finished workout with it. */
     val previous: Map<String, List<String>> = emptyMap(),
     val recordSetIds: Set<String> = emptySet(),
+    val rollbackCount: Int = 0,
 )
 
 private fun LoggedSet.toBase() = BaseSet(id, weight, reps, durationSeconds, distanceMeters, completed)
@@ -182,6 +186,7 @@ private fun buildViews(model: Model): List<ExerciseView> = model.exercises.map {
                 completed = set.completed,
                 previous = previous?.getOrNull(index) ?: "–",
                 isRecord = set.id in model.recordSetIds,
+                rollbackCount = model.rollbackCount,
             )
         },
     )
@@ -191,6 +196,7 @@ private fun buildModel(
     detail: WorkoutDetail,
     previousSets: Map<String, List<LoggedSet>>,
     recordEvents: List<PersonalRecordEvent>,
+    rollbackCount: Int,
 ): Model {
     val exercises = detail.exercises.map { we ->
         BaseExercise(
@@ -210,6 +216,7 @@ private fun buildModel(
             sets.map { formatCompactSet(type.wire, it) ?: "" }
         },
         recordSetIds = recordSetIdsOf(recordEvents),
+        rollbackCount = rollbackCount,
     )
 }
 
@@ -321,6 +328,7 @@ class ActiveWorkoutViewModel(
 
     private val queue = WriteQueue()
     private val reloadRequestId = AtomicLong(0)
+    private val rollbackCount = AtomicInteger(0)
     private val reorderPending = AtomicBoolean(false)
     private var recordNoticeId = 0
 
@@ -391,7 +399,7 @@ class ActiveWorkoutViewModel(
             val recordEvents = services.activeWorkout().getActiveWorkoutRecordEvents(workoutId)
             if (!isCurrent()) return
             val (built, views) = withContext(Dispatchers.Default) {
-                val built = buildModel(detail, previousSets, recordEvents)
+                val built = buildModel(detail, previousSets, recordEvents, rollbackCount.get())
                 built to buildViews(built)
             }
             if (!isCurrent()) return
@@ -457,6 +465,7 @@ class ActiveWorkoutViewModel(
     /** A failed write: tell the user and reload what is really stored (RN `reload()`). */
     private suspend fun rollback(message: String) {
         alert("Save failed", message)
+        rollbackCount.incrementAndGet()
         reload(showLoading = true)
     }
 

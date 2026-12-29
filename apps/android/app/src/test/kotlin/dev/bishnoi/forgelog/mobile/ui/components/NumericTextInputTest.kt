@@ -132,6 +132,29 @@ class NumericTextInputTest {
     }
 
     @Test
+    fun `drops rejected text when the parent restores the old value at once`() {
+        var resetKey by mutableStateOf(0)
+        rule.setContent {
+            ForgeTheme(FakeThemeStore) {
+                NumericTextInput(
+                    value = 50.0,
+                    kind = NumericKind.Decimal,
+                    // Rejected before the new value was ever shown: only the key tells the field.
+                    onValueChange = { resetKey++ },
+                    textStyle = TextStyle.Default,
+                    contentDescription = "Numeric value",
+                    resetKey = resetKey,
+                )
+            }
+        }
+
+        focus()
+        type("60")
+
+        input().assertTextEquals("50")
+    }
+
+    @Test
     fun `shows an authoritative value change while focused`() {
         var external by mutableStateOf(3.0)
         rule.setContent {
