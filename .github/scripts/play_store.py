@@ -14,6 +14,7 @@ import pathlib
 import re
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 
 PACKAGE = "dev.bishnoi.forgelog.mobile"
@@ -22,11 +23,13 @@ APP_PATH = f"/androidpublisher/v3/applications/{PACKAGE}"
 BUNDLES = pathlib.Path("bundles")
 MAX_NOTES = 500
 
-# form factor digit in versionCode, closed testing track, production track, bundle file
+# form factor digit in versionCode, track name prefix, bundle file
 FORM_FACTORS = {
-    "phone": (1, "alpha", "production", "forgelog-mobile-release.aab"),
-    "watch": (2, "wear:alpha", "wear:production", "forgelog-wear-release.aab"),
+    "phone": (1, "", "forgelog-mobile-release.aab"),
+    "watch": (2, "wear:", "forgelog-wear-release.aab"),
 }
+# Tracks every app has; any other watch track is a closed testing one.
+STANDARD_TRACKS = {"production", "beta", "qa", "internal"}
 
 
 class PlayError(Exception):
@@ -59,8 +62,23 @@ def pick(version_codes, version, form_factor):
     return max((c for c in version_codes if is_build_of(c, version, form_factor)), default=None)
 
 
+def closed_testing_track(edit, prefix):
+    if not prefix:
+        return "alpha"
+    # Play Console shows the watch track as "Alpha", but "wear:alpha" does not exist, so look it up.
+    names = [t["track"] for t in request("GET", f"{edit}/tracks").get("tracks", [])]
+    closed = [n for n in names if n.startswith(prefix) and n.removeprefix(prefix) not in STANDARD_TRACKS]
+    if len(closed) != 1:
+        raise PlayError(f"Expected one closed testing track starting with {prefix}, but the tracks are {names}")
+    return closed[0]
+
+
+def track_path(edit, track):
+    return f"{edit}/tracks/{urllib.parse.quote(track, safe=':')}"
+
+
 def closed_testing_code(edit, version, form_factor):
-    digit, _, _, file_name = FORM_FACTORS[form_factor]
+    digit, _, file_name = FORM_FACTORS[form_factor]
     uploaded = request("GET", f"{edit}/bundles").get("bundles", [])
     # A bundle can be uploaded only once, so a repeated run reuses it.
     code = pick([b["versionCode"] for b in uploaded], version, digit)
@@ -80,9 +98,9 @@ def closed_testing_code(edit, version, form_factor):
     return code
 
 
-def tested_code(edit, version, form_factor):
-    digit, closed_track, _, _ = FORM_FACTORS[form_factor]
-    releases = request("GET", f"{edit}/tracks/{closed_track}").get("releases", [])
+def tested_code(edit, version, form_factor, closed_track):
+    digit = FORM_FACTORS[form_factor][0]
+    releases = request("GET", track_path(edit, closed_track)).get("releases", [])
     codes = [int(c) for r in releases if r["status"] == "completed" for c in r.get("versionCodes", [])]
     code = pick(codes, version, digit)
     if not code:
@@ -94,12 +112,13 @@ def release(target, version, notes, restart_review, dry_run):
     edit = f"{APP_PATH}/edits/{request('POST', f'{APP_PATH}/edits', {})['id']}"
     committed = False
     try:
-        for form_factor, (_, closed_track, production_track, _) in FORM_FACTORS.items():
+        for form_factor, (_, prefix, _) in FORM_FACTORS.items():
+            closed_track = closed_testing_track(edit, prefix)
             if target == "production":
-                code, track = tested_code(edit, version, form_factor), production_track
+                code, track = tested_code(edit, version, form_factor, closed_track), f"{prefix}production"
             else:
                 code, track = closed_testing_code(edit, version, form_factor), closed_track
-            request("PUT", f"{edit}/tracks/{track}", {
+            request("PUT", track_path(edit, track), {
                 "track": track,
                 "releases": [{
                     "name": f"{code} ({version})",
