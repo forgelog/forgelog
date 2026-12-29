@@ -9,6 +9,7 @@
         android:name="dev.bishnoi.forgelog.wear.ForgeLogApplication"
         android:allowBackup="false"
         android:usesCleartextTraffic="false"
+        android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.DeviceDefault">
