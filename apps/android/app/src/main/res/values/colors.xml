@@ -1,0 +1,6 @@
+<resources>
+    <!-- Same as the React Native app's splash background (always white, no dark variant). -->
+    <color name="splashscreen_background">#FFFFFF</color>
+    <!-- theme.bg light / dark: avoids a flash before the first Compose frame. -->
+    <color name="window_background">#FBFBF9</color>
+</resources>
