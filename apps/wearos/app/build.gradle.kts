@@ -26,8 +26,8 @@ android {
         // listing. Scheme: [targetSdk:2][formFactor:1][version:6], where
         // version is major/minor/patch each zero-padded to 2 digits
         // (0.1.0 -> 000100). formFactor 1=mobile, 2=wear.
-        versionCode = 362000200
-        versionName = "0.2.0"
+        versionCode = 362000300
+        versionName = "0.3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
