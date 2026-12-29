@@ -11,6 +11,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.runtime.CompositionLocalProvider
+import dev.bishnoi.forgelog.mobile.LocalAppServices
+import dev.bishnoi.forgelog.mobile.support.AppServicesRule
 import dev.bishnoi.forgelog.mobile.ui.components.FakeThemeStore
 import dev.bishnoi.forgelog.mobile.ui.theme.ForgeTheme
 import kotlinx.coroutines.CompletableDeferred
@@ -23,6 +26,10 @@ import org.robolectric.RobolectricTestRunner
 class RootNavigatorTest {
     @get:Rule
     val rule = createComposeRule()
+
+    // The main tabs read their data through AppServices.
+    @get:Rule
+    val app = AppServicesRule()
 
     @Test
     fun `shows onboarding before rendering the main navigator`() {
@@ -50,7 +57,9 @@ class RootNavigatorTest {
     @Test
     fun `starts on the workout tab and switches tabs once onboarding is complete`() {
         rule.setContent {
-            ForgeTheme(FakeThemeStore) { RootNavigator(OnboardingStatus { true }) }
+            CompositionLocalProvider(LocalAppServices provides app.services) {
+                ForgeTheme(FakeThemeStore) { RootNavigator(OnboardingStatus { true }) }
+            }
         }
 
         rule.waitUntil { rule.onAllNodesWithTagCount("screen-Home") > 0 }
