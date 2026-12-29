@@ -19,7 +19,7 @@ class SchemaParityTest {
 
     /** One file per script, in the order the migrations ran them. */
     private fun shippedScripts(): List<String> = generateSequence(1) { it + 1 }
-        .map { javaClass.classLoader.getResource("shipped-schema/%02d.sql".format(it)) }
+        .map { javaClass.classLoader.getResource("shipped-schema/%02d.sql.txt".format(it)) }
         .takeWhile { it != null }
         .map { it!!.readText() }
         .toList()
