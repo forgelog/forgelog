@@ -1,0 +1,74 @@
+name: Play Store
+
+# The Release workflow starts this with closed-testing after it publishes a version. Going to
+# production is always started by hand. Google Cloud trusts only this file on main.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Where to release
+        type: choice
+        options: [closed-testing, production]
+        required: true
+      version:
+        description: Published version, for example 0.3.1
+        type: string
+        required: true
+      restart_review:
+        description: If Google is already reviewing something, cancel that review and start over
+        type: boolean
+        default: false
+      dry_run:
+        description: Check with Google Play without sending anything
+        type: boolean
+        default: false
+
+run-name: ${{ inputs.version }} to ${{ inputs.target }}${{ inputs.dry_run && ' (dry run)' || '' }}
+
+concurrency:
+  group: play-store
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Download app bundles
+        if: inputs.target == 'closed-testing'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: gh release download "v$VERSION" --pattern '*-release.aab' --dir bundles
+
+      - name: Sign in to Google
+        id: auth
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ vars.PLAY_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          create_credentials_file: false
+
+      - name: Send to Google Play
+        env:
+          PLAY_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          TARGET: ${{ inputs.target }}
+          VERSION: ${{ inputs.version }}
+          RESTART_REVIEW: ${{ inputs.restart_review }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          args=("$TARGET" "$VERSION" --notes "release-notes/$VERSION.txt" --bundles bundles)
+          if [ "$RESTART_REVIEW" = true ]; then args+=(--restart-review); fi
+          if [ "$DRY_RUN" = true ]; then args+=(--dry-run); fi
+          python3 .github/scripts/play_store.py "${args[@]}"
