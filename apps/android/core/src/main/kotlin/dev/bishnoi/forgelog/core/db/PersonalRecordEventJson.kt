@@ -16,8 +16,7 @@ import kotlinx.serialization.json.jsonPrimitive
 
 /*
  * `active_workout_overlay.record_events_json` stores PersonalRecordEvent rows as snake_case JSON
- * objects (the shape JSON.stringify produced for the TS type). These helpers read and write that
- * exact shape so overlay rows written by the RN app stay readable and vice versa.
+ * objects. These helpers read and write that exact shape.
  */
 
 internal fun PersonalRecordEvent.toJson(): JsonObject = JsonObject(

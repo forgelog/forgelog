@@ -1,0 +1,1510 @@
+[
+ {
+  "name": "finish-while-other-device-completes-sets",
+  "a": {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "workout_id": "w1",
+   "started_at_ms": 1000,
+   "lifecycle": {
+    "state": "active",
+    "at": "1000:watch"
+   },
+   "fields": {
+    "at": "1000:watch",
+    "name": "Push"
+   },
+   "exercises": [
+    {
+     "id": "e1",
+     "at": "1000:watch",
+     "exercise_id": "bench",
+     "exercise_name": "Bench Press",
+     "exercise_type": "weight_reps",
+     "position": 0,
+     "sets": [
+      {
+       "id": "s1",
+       "at": "1000:watch",
+       "position": 0,
+       "set_type": "normal",
+       "completed": true,
+       "weight": 80.0,
+       "reps": 5,
+       "completed_at_ms": 1500,
+       "changes": {
+        "completion": "1500:phone"
+       }
+      },
+      {
+       "id": "s2",
+       "at": "1000:watch",
+       "position": 1,
+       "set_type": "normal",
+       "completed": true,
+       "weight": 80.0,
+       "reps": 5,
+       "completed_at_ms": 1600,
+       "changes": {
+        "completion": "1600:phone"
+       }
+      },
+      {
+       "id": "s3",
+       "at": "1000:watch",
+       "position": 2,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 80.0,
+       "reps": 5
+      }
+     ]
+    }
+   ]
+  },
+  "b": {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "workout_id": "w1",
+   "started_at_ms": 1000,
+   "lifecycle": {
+    "state": "finished",
+    "at": "2000:watch",
+    "ended_at_ms": 2000
+   },
+   "fields": {
+    "at": "1000:watch",
+    "name": "Push"
+   },
+   "exercises": [
+    {
+     "id": "e1",
+     "at": "1000:watch",
+     "exercise_id": "bench",
+     "exercise_name": "Bench Press",
+     "exercise_type": "weight_reps",
+     "position": 0,
+     "sets": [
+      {
+       "id": "s1",
+       "at": "1000:watch",
+       "position": 0,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 80.0,
+       "reps": 5
+      },
+      {
+       "id": "s2",
+       "at": "1000:watch",
+       "position": 1,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 80.0,
+       "reps": 5
+      },
+      {
+       "id": "s3",
+       "at": "1000:watch",
+       "position": 2,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 80.0,
+       "reps": 5
+      }
+     ]
+    }
+   ]
+  },
+  "expected": {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "workout_id": "w1",
+   "started_at_ms": 1000,
+   "lifecycle": {
+    "state": "finished",
+    "at": "2000:watch",
+    "ended_at_ms": 2000
+   },
+   "fields": {
+    "at": "1000:watch",
+    "name": "Push"
+   },
+   "exercises": [
+    {
+     "id": "e1",
+     "at": "1000:watch",
+     "exercise_id": "bench",
+     "exercise_name": "Bench Press",
+     "exercise_type": "weight_reps",
+     "position": 0,
+     "sets": [
+      {
+       "id": "s1",
+       "at": "1000:watch",
+       "position": 0,
+       "set_type": "normal",
+       "completed": true,
+       "weight": 80.0,
+       "reps": 5,
+       "completed_at_ms": 1500,
+       "changes": {
+        "completion": "1500:phone"
+       }
+      },
+      {
+       "id": "s2",
+       "at": "1000:watch",
+       "position": 1,
+       "set_type": "normal",
+       "completed": true,
+       "weight": 80.0,
+       "reps": 5,
+       "completed_at_ms": 1600,
+       "changes": {
+        "completion": "1600:phone"
+       }
+      },
+      {
+       "id": "s3",
+       "at": "1000:watch",
+       "position": 2,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 80.0,
+       "reps": 5
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "weight-and-completion-of-same-set",
+  "a": {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "workout_id": "w1",
+   "started_at_ms": 1000,
+   "lifecycle": {
+    "state": "active",
+    "at": "1000:watch"
+   },
+   "fields": {
+    "at": "1000:watch",
+    "name": "Push"
+   },
+   "exercises": [
+    {
+     "id": "e1",
+     "at": "1000:watch",
+     "exercise_id": "bench",
+     "exercise_name": "Bench Press",
+     "exercise_type": "weight_reps",
+     "position": 0,
+     "sets": [
+      {
+       "id": "s1",
+       "at": "1000:watch",
+       "position": 0,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 82.5,
+       "reps": 5,
+       "changes": {
+        "weight": "1500:phone"
+       }
+      },
+      {
+       "id": "s2",
+       "at": "1000:watch",
+       "position": 1,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 80.0,
+       "reps": 5
+      }
+     ]
+    }
+   ]
+  },
+  "b": {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "workout_id": "w1",
+   "started_at_ms": 1000,
+   "lifecycle": {
+    "state": "active",
+    "at": "1000:watch"
+   },
+   "fields": {
+    "at": "1000:watch",
+    "name": "Push"
+   },
+   "exercises": [
+    {
+     "id": "e1",
+     "at": "1000:watch",
+     "exercise_id": "bench",
+     "exercise_name": "Bench Press",
+     "exercise_type": "weight_reps",
+     "position": 0,
+     "sets": [
+      {
+       "id": "s1",
+       "at": "1000:watch",
+       "position": 0,
+       "set_type": "normal",
+       "completed": true,
+       "weight": 80.0,
+       "reps": 5,
+       "completed_at_ms": 1700,
+       "changes": {
+        "completion": "1700:watch"
+       }
+      },
+      {
+       "id": "s2",
+       "at": "1000:watch",
+       "position": 1,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 80.0,
+       "reps": 5
+      }
+     ]
+    }
+   ]
+  },
+  "expected": {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "workout_id": "w1",
+   "started_at_ms": 1000,
+   "lifecycle": {
+    "state": "active",
+    "at": "1000:watch"
+   },
+   "fields": {
+    "at": "1000:watch",
+    "name": "Push"
+   },
+   "exercises": [
+    {
+     "id": "e1",
+     "at": "1000:watch",
+     "exercise_id": "bench",
+     "exercise_name": "Bench Press",
+     "exercise_type": "weight_reps",
+     "position": 0,
+     "sets": [
+      {
+       "id": "s1",
+       "at": "1000:watch",
+       "position": 0,
+       "set_type": "normal",
+       "completed": true,
+       "weight": 82.5,
+       "reps": 5,
+       "completed_at_ms": 1700,
+       "changes": {
+        "weight": "1500:phone",
+        "completion": "1700:watch"
+       }
+      },
+      {
+       "id": "s2",
+       "at": "1000:watch",
+       "position": 1,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 80.0,
+       "reps": 5
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "delete-set-vs-edit",
+  "a": {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "workout_id": "w1",
+   "started_at_ms": 1000,
+   "lifecycle": {
+    "state": "active",
+    "at": "1000:watch"
+   },
+   "fields": {
+    "at": "1000:watch",
+    "name": "Push"
+   },
+   "exercises": [
+    {
+     "id": "e1",
+     "at": "1000:watch",
+     "exercise_id": "bench",
+     "exercise_name": "Bench Press",
+     "exercise_type": "weight_reps",
+     "position": 0,
+     "sets": [
+      {
+       "id": "s1",
+       "at": "1000:watch",
+       "position": 0,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 80.0,
+       "reps": 5
+      },
+      {
+       "id": "s2",
+       "deleted_at": "1500:phone"
+      }
+     ]
+    }
+   ]
+  },
+  "b": {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "workout_id": "w1",
+   "started_at_ms": 1000,
+   "lifecycle": {
+    "state": "active",
+    "at": "1000:watch"
+   },
+   "fields": {
+    "at": "1000:watch",
+    "name": "Push"
+   },
+   "exercises": [
+    {
+     "id": "e1",
+     "at": "1000:watch",
+     "exercise_id": "bench",
+     "exercise_name": "Bench Press",
+     "exercise_type": "weight_reps",
+     "position": 0,
+     "sets": [
+      {
+       "id": "s1",
+       "at": "1000:watch",
+       "position": 0,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 80.0,
+       "reps": 5
+      },
+      {
+       "id": "s2",
+       "at": "1000:watch",
+       "position": 1,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 100.0,
+       "reps": 5,
+       "changes": {
+        "weight": "1900:watch"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "expected": {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "workout_id": "w1",
+   "started_at_ms": 1000,
+   "seen_ms": 1900,
+   "lifecycle": {
+    "state": "active",
+    "at": "1000:watch"
+   },
+   "fields": {
+    "at": "1000:watch",
+    "name": "Push"
+   },
+   "exercises": [
+    {
+     "id": "e1",
+     "at": "1000:watch",
+     "exercise_id": "bench",
+     "exercise_name": "Bench Press",
+     "exercise_type": "weight_reps",
+     "position": 0,
+     "sets": [
+      {
+       "id": "s1",
+       "at": "1000:watch",
+       "position": 0,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 80.0,
+       "reps": 5
+      },
+      {
+       "id": "s2",
+       "deleted_at": "1500:phone"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "delete-exercise-vs-set-edit",
+  "a": {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "workout_id": "w1",
+   "started_at_ms": 1000,
+   "lifecycle": {
+    "state": "active",
+    "at": "1000:watch"
+   },
+   "fields": {
+    "at": "1000:watch",
+    "name": "Push"
+   },
+   "exercises": [
+    {
+     "id": "e1",
+     "at": "1000:watch",
+     "exercise_id": "bench",
+     "exercise_name": "Bench Press",
+     "exercise_type": "weight_reps",
+     "position": 0,
+     "sets": [
+      {
+       "id": "s1",
+       "at": "1000:watch",
+       "position": 0,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 80.0,
+       "reps": 5
+      }
+     ]
+    },
+    {
+     "id": "e2",
+     "at": "1000:watch",
+     "exercise_id": "squat",
+     "exercise_name": "Squat",
+     "exercise_type": "weight_reps",
+     "position": 1,
+     "sets": [
+      {
+       "id": "s2",
+       "at": "1000:watch",
+       "position": 0,
+       "set_type": "normal",
+       "completed": false
+      }
+     ]
+    }
+   ]
+  },
+  "b": {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "workout_id": "w1",
+   "started_at_ms": 1000,
+   "lifecycle": {
+    "state": "active",
+    "at": "1000:watch"
+   },
+   "fields": {
+    "at": "1000:watch",
+    "name": "Push"
+   },
+   "exercises": [
+    {
+     "id": "e1",
+     "at": "1000:watch",
+     "exercise_id": "bench",
+     "exercise_name": "Bench Press",
+     "exercise_type": "weight_reps",
+     "position": 0,
+     "sets": [
+      {
+       "id": "s1",
+       "at": "1000:watch",
+       "position": 0,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 80.0,
+       "reps": 5
+      }
+     ]
+    },
+    {
+     "id": "e2",
+     "deleted_at": "1400:phone"
+    }
+   ]
+  },
+  "expected": {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "workout_id": "w1",
+   "started_at_ms": 1000,
+   "lifecycle": {
+    "state": "active",
+    "at": "1000:watch"
+   },
+   "fields": {
+    "at": "1000:watch",
+    "name": "Push"
+   },
+   "exercises": [
+    {
+     "id": "e1",
+     "at": "1000:watch",
+     "exercise_id": "bench",
+     "exercise_name": "Bench Press",
+     "exercise_type": "weight_reps",
+     "position": 0,
+     "sets": [
+      {
+       "id": "s1",
+       "at": "1000:watch",
+       "position": 0,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 80.0,
+       "reps": 5
+      }
+     ]
+    },
+    {
+     "id": "e2",
+     "deleted_at": "1400:phone"
+    }
+   ]
+  }
+ },
+ {
+  "name": "two-deletions-keep-the-higher-stamp",
+  "a": {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "workout_id": "w1",
+   "started_at_ms": 1000,
+   "lifecycle": {
+    "state": "active",
+    "at": "1000:watch"
+   },
+   "fields": {
+    "at": "1000:watch",
+    "name": "Push"
+   },
+   "exercises": [
+    {
+     "id": "e1",
+     "at": "1000:watch",
+     "exercise_id": "bench",
+     "exercise_name": "Bench Press",
+     "exercise_type": "weight_reps",
+     "position": 0,
+     "sets": [
+      {
+       "id": "s1",
+       "deleted_at": "1500:phone"
+      }
+     ]
+    }
+   ]
+  },
+  "b": {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "workout_id": "w1",
+   "started_at_ms": 1000,
+   "lifecycle": {
+    "state": "active",
+    "at": "1000:watch"
+   },
+   "fields": {
+    "at": "1000:watch",
+    "name": "Push"
+   },
+   "exercises": [
+    {
+     "id": "e1",
+     "at": "1000:watch",
+     "exercise_id": "bench",
+     "exercise_name": "Bench Press",
+     "exercise_type": "weight_reps",
+     "position": 0,
+     "sets": [
+      {
+       "id": "s1",
+       "deleted_at": "1600:watch"
+      }
+     ]
+    }
+   ]
+  },
+  "expected": {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "workout_id": "w1",
+   "started_at_ms": 1000,
+   "lifecycle": {
+    "state": "active",
+    "at": "1000:watch"
+   },
+   "fields": {
+    "at": "1000:watch",
+    "name": "Push"
+   },
+   "exercises": [
+    {
+     "id": "e1",
+     "at": "1000:watch",
+     "exercise_id": "bench",
+     "exercise_name": "Bench Press",
+     "exercise_type": "weight_reps",
+     "position": 0,
+     "sets": [
+      {
+       "id": "s1",
+       "deleted_at": "1600:watch"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "finish-vs-discard",
+  "a": {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "workout_id": "w1",
+   "started_at_ms": 1000,
+   "lifecycle": {
+    "state": "finished",
+    "at": "2000:watch",
+    "ended_at_ms": 2000
+   },
+   "fields": {
+    "at": "1000:watch",
+    "name": "Push"
+   },
+   "exercises": [
+    {
+     "id": "e1",
+     "at": "1000:watch",
+     "exercise_id": "bench",
+     "exercise_name": "Bench Press",
+     "exercise_type": "weight_reps",
+     "position": 0,
+     "sets": [
+      {
+       "id": "s1",
+       "at": "1000:watch",
+       "position": 0,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 80.0,
+       "reps": 5
+      },
+      {
+       "id": "s2",
+       "at": "1000:watch",
+       "position": 1,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 80.0,
+       "reps": 5
+      },
+      {
+       "id": "s3",
+       "at": "1000:watch",
+       "position": 2,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 80.0,
+       "reps": 5
+      }
+     ]
+    }
+   ]
+  },
+  "b": {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "workout_id": "w1",
+   "started_at_ms": 1000,
+   "lifecycle": {
+    "state": "discarded",
+    "at": "2500:phone"
+   },
+   "fields": {
+    "at": "1000:watch",
+    "name": "Push"
+   },
+   "exercises": [
+    {
+     "id": "e1",
+     "at": "1000:watch",
+     "exercise_id": "bench",
+     "exercise_name": "Bench Press",
+     "exercise_type": "weight_reps",
+     "position": 0,
+     "sets": [
+      {
+       "id": "s1",
+       "at": "1000:watch",
+       "position": 0,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 80.0,
+       "reps": 5
+      },
+      {
+       "id": "s2",
+       "at": "1000:watch",
+       "position": 1,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 80.0,
+       "reps": 5
+      },
+      {
+       "id": "s3",
+       "at": "1000:watch",
+       "position": 2,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 80.0,
+       "reps": 5
+      }
+     ]
+    }
+   ]
+  },
+  "expected": {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "workout_id": "w1",
+   "started_at_ms": 1000,
+   "seen_ms": 2500,
+   "lifecycle": {
+    "state": "finished",
+    "at": "2000:watch",
+    "ended_at_ms": 2000
+   },
+   "fields": {
+    "at": "1000:watch",
+    "name": "Push"
+   },
+   "exercises": [
+    {
+     "id": "e1",
+     "at": "1000:watch",
+     "exercise_id": "bench",
+     "exercise_name": "Bench Press",
+     "exercise_type": "weight_reps",
+     "position": 0,
+     "sets": [
+      {
+       "id": "s1",
+       "at": "1000:watch",
+       "position": 0,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 80.0,
+       "reps": 5
+      },
+      {
+       "id": "s2",
+       "at": "1000:watch",
+       "position": 1,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 80.0,
+       "reps": 5
+      },
+      {
+       "id": "s3",
+       "at": "1000:watch",
+       "position": 2,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 80.0,
+       "reps": 5
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "discard-vs-active",
+  "a": {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "workout_id": "w1",
+   "started_at_ms": 1000,
+   "lifecycle": {
+    "state": "discarded",
+    "at": "1800:phone"
+   },
+   "fields": {
+    "at": "1000:watch",
+    "name": "Push"
+   },
+   "exercises": [
+    {
+     "id": "e1",
+     "at": "1000:watch",
+     "exercise_id": "bench",
+     "exercise_name": "Bench Press",
+     "exercise_type": "weight_reps",
+     "position": 0,
+     "sets": [
+      {
+       "id": "s1",
+       "at": "1000:watch",
+       "position": 0,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 80.0,
+       "reps": 5
+      },
+      {
+       "id": "s2",
+       "at": "1000:watch",
+       "position": 1,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 80.0,
+       "reps": 5
+      },
+      {
+       "id": "s3",
+       "at": "1000:watch",
+       "position": 2,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 80.0,
+       "reps": 5
+      }
+     ]
+    }
+   ]
+  },
+  "b": {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "workout_id": "w1",
+   "started_at_ms": 1000,
+   "lifecycle": {
+    "state": "active",
+    "at": "1000:watch"
+   },
+   "fields": {
+    "at": "1000:watch",
+    "name": "Push"
+   },
+   "exercises": [
+    {
+     "id": "e1",
+     "at": "1000:watch",
+     "exercise_id": "bench",
+     "exercise_name": "Bench Press",
+     "exercise_type": "weight_reps",
+     "position": 0,
+     "sets": [
+      {
+       "id": "s1",
+       "at": "1000:watch",
+       "position": 0,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 80.0,
+       "reps": 5
+      },
+      {
+       "id": "s2",
+       "at": "1000:watch",
+       "position": 1,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 80.0,
+       "reps": 5
+      },
+      {
+       "id": "s3",
+       "at": "1000:watch",
+       "position": 2,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 80.0,
+       "reps": 5
+      }
+     ]
+    }
+   ]
+  },
+  "expected": {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "workout_id": "w1",
+   "started_at_ms": 1000,
+   "lifecycle": {
+    "state": "discarded",
+    "at": "1800:phone"
+   },
+   "fields": {
+    "at": "1000:watch",
+    "name": "Push"
+   },
+   "exercises": [
+    {
+     "id": "e1",
+     "at": "1000:watch",
+     "exercise_id": "bench",
+     "exercise_name": "Bench Press",
+     "exercise_type": "weight_reps",
+     "position": 0,
+     "sets": [
+      {
+       "id": "s1",
+       "at": "1000:watch",
+       "position": 0,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 80.0,
+       "reps": 5
+      },
+      {
+       "id": "s2",
+       "at": "1000:watch",
+       "position": 1,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 80.0,
+       "reps": 5
+      },
+      {
+       "id": "s3",
+       "at": "1000:watch",
+       "position": 2,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 80.0,
+       "reps": 5
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "finished-on-both",
+  "a": {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "workout_id": "w1",
+   "started_at_ms": 1000,
+   "lifecycle": {
+    "state": "finished",
+    "at": "3000:phone",
+    "ended_at_ms": 3000
+   },
+   "fields": {
+    "at": "1000:watch",
+    "name": "Push"
+   },
+   "exercises": [
+    {
+     "id": "e1",
+     "at": "1000:watch",
+     "exercise_id": "bench",
+     "exercise_name": "Bench Press",
+     "exercise_type": "weight_reps",
+     "position": 0,
+     "sets": [
+      {
+       "id": "s1",
+       "at": "1000:watch",
+       "position": 0,
+       "set_type": "normal",
+       "completed": true,
+       "weight": 80.0,
+       "reps": 5,
+       "completed_at_ms": 2400,
+       "changes": {
+        "completion": "2400:phone"
+       }
+      },
+      {
+       "id": "s2",
+       "at": "1000:watch",
+       "position": 1,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 80.0,
+       "reps": 5
+      }
+     ]
+    }
+   ]
+  },
+  "b": {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "workout_id": "w1",
+   "started_at_ms": 1000,
+   "lifecycle": {
+    "state": "finished",
+    "at": "2500:watch",
+    "ended_at_ms": 2500
+   },
+   "fields": {
+    "at": "1000:watch",
+    "name": "Push"
+   },
+   "exercises": [
+    {
+     "id": "e1",
+     "at": "1000:watch",
+     "exercise_id": "bench",
+     "exercise_name": "Bench Press",
+     "exercise_type": "weight_reps",
+     "position": 0,
+     "sets": [
+      {
+       "id": "s1",
+       "at": "1000:watch",
+       "position": 0,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 80.0,
+       "reps": 5
+      },
+      {
+       "id": "s2",
+       "at": "1000:watch",
+       "position": 1,
+       "set_type": "normal",
+       "completed": true,
+       "weight": 80.0,
+       "reps": 5,
+       "completed_at_ms": 2300,
+       "changes": {
+        "completion": "2300:watch"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "expected": {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "workout_id": "w1",
+   "started_at_ms": 1000,
+   "lifecycle": {
+    "state": "finished",
+    "at": "3000:phone",
+    "ended_at_ms": 3000
+   },
+   "fields": {
+    "at": "1000:watch",
+    "name": "Push"
+   },
+   "exercises": [
+    {
+     "id": "e1",
+     "at": "1000:watch",
+     "exercise_id": "bench",
+     "exercise_name": "Bench Press",
+     "exercise_type": "weight_reps",
+     "position": 0,
+     "sets": [
+      {
+       "id": "s1",
+       "at": "1000:watch",
+       "position": 0,
+       "set_type": "normal",
+       "completed": true,
+       "weight": 80.0,
+       "reps": 5,
+       "completed_at_ms": 2400,
+       "changes": {
+        "completion": "2400:phone"
+       }
+      },
+      {
+       "id": "s2",
+       "at": "1000:watch",
+       "position": 1,
+       "set_type": "normal",
+       "completed": true,
+       "weight": 80.0,
+       "reps": 5,
+       "completed_at_ms": 2300,
+       "changes": {
+        "completion": "2300:watch"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "equal-stamps-compare-encoded-values",
+  "a": {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "workout_id": "w1",
+   "started_at_ms": 1000,
+   "lifecycle": {
+    "state": "active",
+    "at": "1000:watch"
+   },
+   "fields": {
+    "at": "1000:watch",
+    "name": "Push"
+   },
+   "exercises": [
+    {
+     "id": "e1",
+     "at": "1000:watch",
+     "exercise_id": "bench",
+     "exercise_name": "Bench Press",
+     "exercise_type": "weight_reps",
+     "position": 0,
+     "sets": [
+      {
+       "id": "s1",
+       "at": "1000:watch",
+       "position": 0,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 80.0,
+       "reps": 5,
+       "changes": {
+        "weight": "1500:phone"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "b": {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "workout_id": "w1",
+   "started_at_ms": 1000,
+   "lifecycle": {
+    "state": "active",
+    "at": "1000:watch"
+   },
+   "fields": {
+    "at": "1000:watch",
+    "name": "Push"
+   },
+   "exercises": [
+    {
+     "id": "e1",
+     "at": "1000:watch",
+     "exercise_id": "bench",
+     "exercise_name": "Bench Press",
+     "exercise_type": "weight_reps",
+     "position": 0,
+     "sets": [
+      {
+       "id": "s1",
+       "at": "1000:watch",
+       "position": 0,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 82.5,
+       "reps": 5,
+       "changes": {
+        "weight": "1500:phone"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "expected": {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "workout_id": "w1",
+   "started_at_ms": 1000,
+   "lifecycle": {
+    "state": "active",
+    "at": "1000:watch"
+   },
+   "fields": {
+    "at": "1000:watch",
+    "name": "Push"
+   },
+   "exercises": [
+    {
+     "id": "e1",
+     "at": "1000:watch",
+     "exercise_id": "bench",
+     "exercise_name": "Bench Press",
+     "exercise_type": "weight_reps",
+     "position": 0,
+     "sets": [
+      {
+       "id": "s1",
+       "at": "1000:watch",
+       "position": 0,
+       "set_type": "normal",
+       "completed": false,
+       "weight": 82.5,
+       "reps": 5,
+       "changes": {
+        "weight": "1500:phone"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "exercise-added-on-each-device-and-reordered",
+  "a": {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "workout_id": "w1",
+   "started_at_ms": 1000,
+   "lifecycle": {
+    "state": "active",
+    "at": "1000:watch"
+   },
+   "fields": {
+    "at": "1000:watch",
+    "name": "Push"
+   },
+   "exercises": [
+    {
+     "id": "e1",
+     "at": "1000:watch",
+     "exercise_id": "bench",
+     "exercise_name": "Bench Press",
+     "exercise_type": "weight_reps",
+     "position": 1,
+     "sets": [],
+     "changes": {
+      "position": "1500:phone"
+     }
+    },
+    {
+     "id": "e2",
+     "at": "1400:phone",
+     "exercise_id": "row",
+     "exercise_name": "Row",
+     "exercise_type": "weight_reps",
+     "position": 0,
+     "sets": []
+    }
+   ]
+  },
+  "b": {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "workout_id": "w1",
+   "started_at_ms": 1000,
+   "lifecycle": {
+    "state": "active",
+    "at": "1000:watch"
+   },
+   "fields": {
+    "at": "1000:watch",
+    "name": "Push"
+   },
+   "exercises": [
+    {
+     "id": "e1",
+     "at": "1000:watch",
+     "exercise_id": "bench",
+     "exercise_name": "Bench Press",
+     "exercise_type": "weight_reps",
+     "position": 0,
+     "sets": []
+    },
+    {
+     "id": "e3",
+     "at": "1450:watch",
+     "exercise_id": "curl",
+     "exercise_name": "Curl",
+     "exercise_type": "weight_reps",
+     "position": 1,
+     "sets": []
+    }
+   ]
+  },
+  "expected": {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "workout_id": "w1",
+   "started_at_ms": 1000,
+   "lifecycle": {
+    "state": "active",
+    "at": "1000:watch"
+   },
+   "fields": {
+    "at": "1000:watch",
+    "name": "Push"
+   },
+   "exercises": [
+    {
+     "id": "e1",
+     "at": "1000:watch",
+     "exercise_id": "bench",
+     "exercise_name": "Bench Press",
+     "exercise_type": "weight_reps",
+     "position": 1,
+     "sets": [],
+     "changes": {
+      "position": "1500:phone"
+     }
+    },
+    {
+     "id": "e2",
+     "at": "1400:phone",
+     "exercise_id": "row",
+     "exercise_name": "Row",
+     "exercise_type": "weight_reps",
+     "position": 0,
+     "sets": []
+    },
+    {
+     "id": "e3",
+     "at": "1450:watch",
+     "exercise_id": "curl",
+     "exercise_name": "Curl",
+     "exercise_type": "weight_reps",
+     "position": 1,
+     "sets": []
+    }
+   ]
+  }
+ },
+ {
+  "name": "name-edit-and-notes-edit-both-survive",
+  "a": {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "workout_id": "w1",
+   "started_at_ms": 1000,
+   "lifecycle": {
+    "state": "active",
+    "at": "1000:watch"
+   },
+   "fields": {
+    "at": "1000:watch",
+    "name": "Leg day",
+    "changes": {
+     "name": "1300:phone"
+    }
+   },
+   "exercises": []
+  },
+  "b": {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "workout_id": "w1",
+   "started_at_ms": 1000,
+   "lifecycle": {
+    "state": "active",
+    "at": "1000:watch"
+   },
+   "fields": {
+    "at": "1000:watch",
+    "name": "Push",
+    "changes": {
+     "notes": "1400:watch"
+    },
+    "notes": "felt strong"
+   },
+   "exercises": []
+  },
+  "expected": {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "workout_id": "w1",
+   "started_at_ms": 1000,
+   "lifecycle": {
+    "state": "active",
+    "at": "1000:watch"
+   },
+   "fields": {
+    "at": "1000:watch",
+    "name": "Leg day",
+    "changes": {
+     "name": "1300:phone",
+     "notes": "1400:watch"
+    },
+    "notes": "felt strong"
+   },
+   "exercises": []
+  }
+ },
+ {
+  "name": "different-start-time-keeps-the-lower",
+  "a": {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "workout_id": "w1",
+   "started_at_ms": 1000,
+   "lifecycle": {
+    "state": "active",
+    "at": "1000:watch"
+   },
+   "fields": {
+    "at": "1000:watch",
+    "name": "Push"
+   },
+   "exercises": []
+  },
+  "b": {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "workout_id": "w1",
+   "started_at_ms": 900,
+   "lifecycle": {
+    "state": "active",
+    "at": "1000:watch"
+   },
+   "fields": {
+    "at": "1000:watch",
+    "name": "Push"
+   },
+   "exercises": []
+  },
+  "expected": {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "workout_id": "w1",
+   "started_at_ms": 900,
+   "lifecycle": {
+    "state": "active",
+    "at": "1000:watch"
+   },
+   "fields": {
+    "at": "1000:watch",
+    "name": "Push"
+   },
+   "exercises": []
+  }
+ }
+]

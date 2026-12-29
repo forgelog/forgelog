@@ -9,7 +9,7 @@ import dev.bishnoi.forgelog.core.domain.RoutineStructureChangeKind
 import dev.bishnoi.forgelog.core.model.RecordType
 import dev.bishnoi.forgelog.core.model.SetType
 import dev.bishnoi.forgelog.core.support.StoreRule
-import dev.bishnoi.forgelog.core.sync.WorkoutMailboxSignal
+import dev.bishnoi.forgelog.core.sync.WorkoutSyncSignal
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Rule
@@ -25,7 +25,7 @@ import kotlin.test.assertTrue
 class ActiveWorkoutTest {
     @get:Rule val rule = StoreRule()
     private val store get() = rule.store
-    private val signal = WorkoutMailboxSignal()
+    private val signal = WorkoutSyncSignal()
     private val useCases by lazy { ActiveWorkoutUseCases(store, signal) }
 
     @Before
@@ -86,7 +86,7 @@ class ActiveWorkoutTest {
     @Test
     fun `a named freestyle workout suggests its current name at finish`() = runBlocking {
         val workout = useCases.startOrResumeWorkout().workout
-        store.runInTransaction { it.workoutReplicas.updateName(workout.id, "Evening session") }
+        store.runInTransaction { it.activeWorkouts.updateName(workout.id, "Evening session") }
         assertEquals(WorkoutFinishPlan.Freestyle("Evening session"), useCases.getWorkoutFinishPlan(workout.id))
     }
 
@@ -124,7 +124,7 @@ class ActiveWorkoutTest {
     }
 
     @Test
-    fun `active edits and deletes update the replica without touching history`() = runBlocking {
+    fun `active edits and deletes update the record without touching history`() = runBlocking {
         finishBaseline()
         val s = startWeightedWorkout()
         useCases.updateSetAndRecomputeRecords(s.setId, "ex1", values(130.0, 3))
@@ -133,20 +133,19 @@ class ActiveWorkoutTest {
 
         assertEquals(emptyList(), assertNotNull(store.workouts.getDetail(s.workoutId)).exercises[0].sets)
         assertEquals(100.0, store.records.getForExercise("ex1").first { it.recordType == RecordType.MAX_WEIGHT }.value)
-        val json = rule.db.first("SELECT replica_json FROM workout_replica_state WHERE workout_id = ?", s.workoutId) { it.text(0) }!!
-        assertTrue(json.contains("\"id\":\"${s.setId}\",\"version\""))
-        assertTrue(json.contains("\"deleted\":true"))
+        val json = rule.db.first("SELECT record_json FROM workout_records WHERE workout_id = ?", s.workoutId) { it.text(0) }!!
+        assertTrue(json.contains("\"id\":\"${s.setId}\",\"deleted_at\""))
     }
 
     @Test
-    fun `discard creates a terminal fence and rejects a non-current workout`() = runBlocking {
+    fun `discard closes the workout and rejects an unknown one`() = runBlocking {
         val s = startWeightedWorkout()
 
         useCases.discardWorkout(s.workoutId)
         assertEquals("Active workout not found", assertFailsWith<IllegalStateException> { useCases.discardWorkout("missing-workout") }.message)
 
         assertNull(store.workouts.getActive())
-        assertEquals("discarded", rule.db.first("SELECT state_kind FROM workout_replica_state WHERE workout_id = ?", s.workoutId) { it.text(0) })
+        assertEquals("discarded", rule.db.first("SELECT state_kind FROM workout_records WHERE workout_id = ?", s.workoutId) { it.text(0) })
     }
 
     @Test
@@ -221,7 +220,7 @@ class ActiveWorkoutTest {
     }
 
     @Test
-    fun `application transaction exposes canonical replica operations`() = runBlocking {
-        assertNull(store.runInTransaction { it.workoutReplicas.getActive() })
+    fun `application transaction exposes active workout operations`() = runBlocking {
+        assertNull(store.runInTransaction { it.activeWorkouts.getActive() })
     }
 }

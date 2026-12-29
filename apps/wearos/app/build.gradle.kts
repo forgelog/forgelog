@@ -111,18 +111,27 @@ kover {
             includes {
                 classes(
                     "dev.bishnoi.forgelog.wear.logic.*",
-                    "dev.bishnoi.forgelog.wear.sync.SyncSnapshot",
-                    "dev.bishnoi.forgelog.wear.sync.*Dto",
+                    "dev.bishnoi.forgelog.wear.data.*",
+                    "dev.bishnoi.forgelog.wear.sync.*",
+                )
+            }
+            // Android-only glue: Play Services calls, the service, and process wiring.
+            excludes {
+                classes(
+                    "dev.bishnoi.forgelog.wear.sync.PlayDataLayerClient*",
+                    "dev.bishnoi.forgelog.wear.sync.PhoneSyncListenerService*",
+                    "dev.bishnoi.forgelog.wear.sync.TaskAwaitKt*",
+                    "dev.bishnoi.forgelog.wear.data.WearStoreProvider*",
                 )
             }
         }
         verify {
             rule("wear-jvm-covered-surface") {
-                minBound(60, CoverageUnit.LINE, AggregationType.COVERED_PERCENTAGE)
+                minBound(85, CoverageUnit.LINE, AggregationType.COVERED_PERCENTAGE)
             }
             rule("wear-jvm-covered-surface-packages") {
                 groupBy.set(GroupingEntityType.PACKAGE)
-                minBound(44, CoverageUnit.LINE, AggregationType.COVERED_PERCENTAGE)
+                minBound(80, CoverageUnit.LINE, AggregationType.COVERED_PERCENTAGE)
             }
         }
     }
@@ -134,6 +143,9 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.datastore.core)
+
+    // Shared phone/watch sync: records, merge, edits and the sync engine.
+    implementation(project(":sync"))
 
     // Wear Compose — real Wear OS widgets (SwipeDismissableNavHost, Stepper, etc.),
     // not the phone androidx.compose.material set.

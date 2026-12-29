@@ -16,7 +16,6 @@ import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
 import dev.bishnoi.forgelog.wear.application.FinishWorkout
 import dev.bishnoi.forgelog.wear.data.WearStoreProvider
-import dev.bishnoi.forgelog.wear.sync.SyncRequestClient
 
 /**
  * Watch navigation (issue #28): Home routine list -> Routine detail -> Active
@@ -37,11 +36,7 @@ fun ForgeLogNavHost() {
         composable(WearRoutes.ROUTINES) {
             val vm: RoutineListViewModel = viewModel(
                 factory = SimpleViewModelFactory {
-                    RoutineListViewModel(references, workoutRepository, syncWithPhone = {
-                        val sent = SyncRequestClient.requestSync(application)
-                        stores.workoutMailboxSync.requestPublish()
-                        sent
-                    })
+                    RoutineListViewModel(references, workoutRepository, syncWithPhone = stores.syncRequester::requestSync)
                 },
             )
             LaunchedEffect(vm) { vm.requestSyncIfNeeded() }
@@ -49,11 +44,15 @@ fun ForgeLogNavHost() {
             val activeWorkout by vm.activeWorkout.collectAsState()
             val workoutStorageError by vm.workoutStorageError.collectAsState()
             val syncRequestState by vm.syncRequestState.collectAsState()
+            val lastSyncedAtMs by vm.lastSyncedAtMs.collectAsState()
+            val waitingForPhone by vm.waitingForPhone.collectAsState()
             RoutineListScreen(
                 routines = routines,
                 activeWorkout = activeWorkout,
                 workoutStorageError = workoutStorageError,
                 syncRequestState = syncRequestState,
+                lastSyncedAtMs = lastSyncedAtMs,
+                waitingForPhone = waitingForPhone,
                 onOpenRoutine = { routineId ->
                     navController.navigate(WearRoutes.routineDetail(routineId))
                 },
@@ -97,6 +96,8 @@ fun ForgeLogNavHost() {
             )
             val exercises by vm.exercises.collectAsState()
             val elapsed by vm.elapsedSeconds.collectAsState()
+            val isGone by vm.isGone.collectAsState()
+            LaunchedEffect(isGone) { if (isGone) navController.popBackStack(WearRoutes.WORKOUT, inclusive = true) }
             WorkoutOverviewScreen(
                 exercises = exercises,
                 elapsedSeconds = elapsed,
@@ -125,6 +126,8 @@ fun ForgeLogNavHost() {
                 },
             )
             val state by vm.uiState.collectAsState()
+            val isGone by vm.isGone.collectAsState()
+            LaunchedEffect(isGone) { if (isGone) navController.popBackStack(WearRoutes.EXERCISE, inclusive = true) }
             val context = LocalContext.current
             val currentContext by rememberUpdatedState(context)
             LaunchedEffect(vm) {
@@ -145,7 +148,7 @@ fun ForgeLogNavHost() {
                     addSet = { vm.addSet() },
                     nextSet = { vm.nextSet() },
                     prevSet = { vm.prevSet() },
-                    deleteExercise = { vm.deleteExercise { navController.popBackStack() } },
+                    deleteExercise = { vm.deleteExercise { navController.popBackStack(WearRoutes.EXERCISE, inclusive = true) } },
                 )
             }
             ExerciseDetailScreen(

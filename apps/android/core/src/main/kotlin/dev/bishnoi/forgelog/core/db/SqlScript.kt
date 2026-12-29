@@ -1,7 +1,7 @@
 package dev.bishnoi.forgelog.core.db
 
 /**
- * Splits a multi-statement SQL script (what expo-sqlite's `execAsync` / `sqlite3_exec` accept)
+ * Splits a multi-statement SQL script (what `sqlite3_exec` accepts)
  * into single statements, because the androidx.sqlite driver prepares one statement at a time.
  *
  * Follows `sqlite3_complete`: semicolons inside string/identifier quotes and comments do not end

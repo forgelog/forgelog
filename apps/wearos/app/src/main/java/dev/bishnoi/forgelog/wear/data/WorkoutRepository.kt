@@ -1,37 +1,31 @@
 package dev.bishnoi.forgelog.wear.data
 
 import androidx.datastore.core.DataStore
+import dev.bishnoi.forgelog.sync.ExerciseEntry
+import dev.bishnoi.forgelog.sync.NewExercise
+import dev.bishnoi.forgelog.sync.NewSet
+import dev.bishnoi.forgelog.sync.Patch
+import dev.bishnoi.forgelog.sync.SetEntry
+import dev.bishnoi.forgelog.sync.SetValuesPatch
+import dev.bishnoi.forgelog.sync.Writer
+import dev.bishnoi.forgelog.sync.WorkoutRecord
+import dev.bishnoi.forgelog.sync.addSet
+import dev.bishnoi.forgelog.sync.deleteExercise
+import dev.bishnoi.forgelog.sync.deleteSet
+import dev.bishnoi.forgelog.sync.discard
+import dev.bishnoi.forgelog.sync.finish
+import dev.bishnoi.forgelog.sync.materialize
+import dev.bishnoi.forgelog.sync.setSetCompleted
+import dev.bishnoi.forgelog.sync.setSetType
+import dev.bishnoi.forgelog.sync.startWorkout
+import dev.bishnoi.forgelog.sync.updateSetValues
 import dev.bishnoi.forgelog.wear.logic.ExerciseType
 import dev.bishnoi.forgelog.wear.logic.RecordType
 import dev.bishnoi.forgelog.wear.logic.SetPerformance
-import dev.bishnoi.forgelog.wear.logic.activeBodyDominates
 import dev.bishnoi.forgelog.wear.logic.computeRecords
-import dev.bishnoi.forgelog.wear.logic.materializeActiveWorkout
 import dev.bishnoi.forgelog.wear.logic.newId
 import dev.bishnoi.forgelog.wear.logic.nextSetType
 import dev.bishnoi.forgelog.wear.logic.requireExerciseType
-import dev.bishnoi.forgelog.wear.logic.resolveSameWorkout
-import dev.bishnoi.forgelog.wear.logic.selectCurrentGeneration
-import dev.bishnoi.forgelog.wear.logic.selectOutboundCandidate
-import dev.bishnoi.forgelog.wear.sync.ActiveLoggedSet as ReplicaLoggedSet
-import dev.bishnoi.forgelog.wear.sync.ActiveWorkoutBody
-import dev.bishnoi.forgelog.wear.sync.ActiveWorkoutExercise as ReplicaWorkoutExercise
-import dev.bishnoi.forgelog.wear.sync.ActiveWorkoutFields
-import dev.bishnoi.forgelog.wear.sync.AuthoredWorkoutReplica
-import dev.bishnoi.forgelog.wear.sync.EntryVersion
-import dev.bishnoi.forgelog.wear.sync.LoggedSetFields
-import dev.bishnoi.forgelog.wear.sync.VersionedLong
-import dev.bishnoi.forgelog.wear.sync.VersionedNullableDouble
-import dev.bishnoi.forgelog.wear.sync.VersionedNullableString
-import dev.bishnoi.forgelog.wear.sync.VersionedString
-import dev.bishnoi.forgelog.wear.sync.WorkoutExerciseFields
-import dev.bishnoi.forgelog.wear.sync.WorkoutMailbox
-import dev.bishnoi.forgelog.wear.sync.WorkoutReceipt
-import dev.bishnoi.forgelog.wear.sync.WorkoutReplica
-import dev.bishnoi.forgelog.wear.sync.WorkoutReplicaState
-import dev.bishnoi.forgelog.wear.sync.WorkoutWriter
-import dev.bishnoi.forgelog.wear.sync.receiptMatchesPendingFinish
-import dev.bishnoi.forgelog.wear.sync.validateWorkoutMailbox
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -45,11 +39,16 @@ class ActiveWorkoutExistsException(val workoutId: String) :
 
 enum class WorkoutStorageStatus { AVAILABLE, UNAVAILABLE }
 
+/**
+ * What the UI does with workouts. Every edit is one DataStore update of a [WorkoutRecord] made
+ * with the shared edit functions; [onChanged] tells the sync engine afterwards.
+ */
 class WorkoutRepository(
     private val store: DataStore<WorkoutState>,
     private val references: ReferenceRepository,
     private val now: () -> Instant = Instant::now,
     private val newId: () -> String = ::newId,
+    private val onChanged: () -> Unit = {},
 ) {
     val state: Flow<WorkoutState> = store.data
     val activeWorkout: Flow<ActiveWorkout?> = state
@@ -65,473 +64,211 @@ class WorkoutRepository(
             emit(WorkoutStorageStatus.UNAVAILABLE)
         }
         .distinctUntilChanged()
-    val pendingFinished: Flow<List<WorkoutReplica>> = state.map { it.pendingFinished }
+
+    /** Finished or discarded workouts the phone has not acknowledged yet. */
+    val waitingForPhone: Flow<Int> = state
+        .map { s -> s.open.values.count { !it.isActive && s.isPending(it) } }
+        .catch { error ->
+            error.rethrowIfCancellation()
+            emit(0)
+        }
+        .distinctUntilChanged()
 
     suspend fun startWorkout(routineId: String, name: String? = null): ActiveWorkout {
         var started: ActiveWorkout? = null
-        store.updateData { current ->
-            current.activeWorkout?.let { throw ActiveWorkoutExistsException(it.id) }
-            val created = createWorkout(current, routineId, name)
-            val next = current.copy(
-                resolvedReplicas = current.resolvedReplicas.upsert(created.authored),
-                transportIntent = created.authored.replica,
-                uiOverlay = created.overlay,
-            ).withDesiredMailbox()
-            started = requireNotNull(next.activeWorkout)
-            next
+        update { current ->
+            current.currentRecord?.let { throw ActiveWorkoutExistsException(it.workoutId) }
+            create(current, routineId, name).also { started = it.activeWorkout }
         }
         return requireNotNull(started)
     }
 
     suspend fun startOrResumeWorkout(routineId: String, name: String? = null): ActiveWorkout {
         var selected: ActiveWorkout? = null
-        store.updateData { current ->
+        update { current ->
             current.activeWorkout?.let {
                 selected = it
-                return@updateData current
+                return@update current
             }
-            val created = createWorkout(current, routineId, name)
-            val next = current.copy(
-                resolvedReplicas = current.resolvedReplicas.upsert(created.authored),
-                transportIntent = created.authored.replica,
-                uiOverlay = created.overlay,
-            ).withDesiredMailbox()
-            selected = requireNotNull(next.activeWorkout)
-            next
+            create(current, routineId, name).also { selected = it.activeWorkout }
         }
         return requireNotNull(selected)
     }
 
-    private suspend fun createWorkout(
-        current: WorkoutState,
-        routineId: String,
-        name: String?,
-    ): CreatedWorkout {
+    private suspend fun create(current: WorkoutState, routineId: String, name: String?): WorkoutState {
         val reference = requireNotNull(references.workoutReference(routineId)) { "Routine not found: $routineId" }
         val routine = reference.routine
-        val nowMs = now().toEpochMilli()
-        val startedAtMs = maxOf(
-            nowMs,
-            (current.resolvedReplicas.maxOfOrNull { it.replica.startedAtMs } ?: -1L) + 1,
-        )
-        val entryVersion = EntryVersion(startedAtMs, WorkoutWriter.WATCH)
+        val startedAtMs = maxOf(now().toEpochMilli(), (current.open.values.maxOfOrNull { it.startedAtMs } ?: -1L) + 1)
         val workoutId = newId()
         val initialRecords = mutableMapOf<String, Map<String, Double>>()
         val exercises = routine.exercises.sortedBy { it.position }.map { routineExercise ->
-            val exerciseType = requireExerciseType(routineExercise.exerciseType)
-            val workoutExerciseId = newId()
-            initialRecords[workoutExerciseId] =
-                reference.recordsByExercise[routineExercise.exerciseId].orEmpty()
-            ReplicaWorkoutExercise(
-                id = workoutExerciseId,
-                version = entryVersion,
-                deleted = false,
+            val type = requireExerciseType(routineExercise.exerciseType)
+            val exerciseId = newId()
+            initialRecords[exerciseId] = reference.recordsByExercise[routineExercise.exerciseId].orEmpty()
+            NewExercise(
+                id = exerciseId,
+                exerciseId = routineExercise.exerciseId,
+                exerciseName = routineExercise.exerciseName,
+                exerciseType = type.value,
                 position = routineExercise.position,
-                value = WorkoutExerciseFields(
-                    exerciseId = routineExercise.exerciseId,
-                    exerciseName = routineExercise.exercise.name,
-                    sourceRoutineExerciseId = routineExercise.id,
-                    supersetGroupId = routineExercise.supersetGroupId,
-                    exerciseType = exerciseType.value,
-                    notes = null,
-                ),
+                sourceRoutineExerciseId = routineExercise.id,
+                supersetGroupId = routineExercise.supersetGroupId,
                 sets = routineExercise.sets.sortedBy { it.position }.map { set ->
-                    ReplicaLoggedSet(
+                    NewSet(
                         id = newId(),
-                        version = entryVersion,
-                        deleted = false,
+                        setType = set.setType,
                         position = set.position,
-                        value = LoggedSetFields(
-                            sourceRoutineSetId = set.id,
-                            setType = set.setType,
-                            weight = set.targetWeight,
-                            reps = set.targetReps,
-                            durationSeconds = set.targetDurationSeconds,
-                            distanceMeters = set.targetDistanceMeters,
-                            completed = false,
-                        ),
+                        weight = set.targetWeight,
+                        reps = set.targetReps,
+                        durationSeconds = set.targetDurationSeconds,
+                        distanceMeters = set.targetDistanceMeters,
+                        sourceRoutineSetId = set.id,
                     )
-                }.sortedBy { it.id },
+                },
             )
-        }.sortedBy { it.id }
-        val profile = references.currentProfile()
-        val replica = WorkoutReplica(
+        }
+        val record = startWorkout(
             workoutId = workoutId,
             startedAtMs = startedAtMs,
-            changedAtMs = startedAtMs,
-            state = WorkoutReplicaState.Active(
-                ActiveWorkoutBody(
-                    fields = ActiveWorkoutFields(
-                        routineId = VersionedNullableString(entryVersion, routineId),
-                        routineStructureVersion = VersionedLong(entryVersion, 1),
-                        name = VersionedString(entryVersion, name ?: routine.name),
-                        notes = VersionedNullableString(entryVersion, null),
-                        bodyweightKg = VersionedNullableDouble(entryVersion, profile?.bodyweightKg),
-                    ),
-                    exercises = exercises,
-                ),
-            ),
+            writer = Writer.WATCH,
+            name = name ?: routine.name,
+            routineId = routineId,
+            routineStructureVersion = 1,
+            bodyweightKg = references.currentProfile()?.bodyweightKg,
+            exercises = exercises,
         )
-        return CreatedWorkout(
-            AuthoredWorkoutReplica(WorkoutWriter.WATCH, replica),
-            WorkoutUiOverlay(initialRecords = initialRecords),
+        return current.copy(
+            open = current.open + (workoutId to record),
+            uiOverlay = current.uiOverlay + (workoutId to WorkoutUiOverlay(initialRecords = initialRecords)),
         )
     }
 
     suspend fun updateSetValues(setId: String, weight: Double?, reps: Int?) {
-        updateSet(setId) { it.copy(weight = weight, reps = reps) }
+        editCurrent { record, nowMs ->
+            record.updateSetValues(nowMs, Writer.WATCH, setId, SetValuesPatch(weight = Patch.To(weight), reps = Patch.To(reps)))
+        }
     }
 
     suspend fun updateSetDuration(setId: String, durationSeconds: Int?) {
-        updateSet(setId) { it.copy(durationSeconds = durationSeconds) }
+        editCurrent { record, nowMs ->
+            record.updateSetValues(nowMs, Writer.WATCH, setId, SetValuesPatch(durationSeconds = Patch.To(durationSeconds)))
+        }
     }
 
     suspend fun updateSetDistance(setId: String, distanceMeters: Double?) {
-        updateSet(setId) { it.copy(distanceMeters = distanceMeters) }
+        editCurrent { record, nowMs ->
+            record.updateSetValues(nowMs, Writer.WATCH, setId, SetValuesPatch(distanceMeters = Patch.To(distanceMeters)))
+        }
     }
 
     suspend fun cycleSetType(setId: String) {
-        updateSet(setId) { it.copy(setType = nextSetType(it.setType)) }
+        editCurrent { record, nowMs ->
+            val set = record.liveSet(setId)
+            record.setSetType(nowMs, Writer.WATCH, setId, nextSetType(set.setType.value))
+        }
     }
 
+    /** Returns the record types this completion newly beat (against the phone's baseline), once each per exercise. */
     suspend fun markSetCompleted(setId: String, completed: Boolean): List<RecordType> {
         var newlyAlerted = emptyList<RecordType>()
-        updateActive { current, active, stamp ->
-            var matchingExerciseId: String? = null
-            val exercises = active.workout.exercises.map { exercise ->
-                if (exercise.sets.none { it.id == setId && !it.deleted }) return@map exercise
-                matchingExerciseId = exercise.id
-                exercise.copy(sets = exercise.sets.map { set ->
-                    if (set.id != setId || set.deleted) return@map set
-                    set.copy(
-                        version = stamp,
-                        value = requireNotNull(set.value).copy(
-                            completed = completed,
-                            completedAtMs = if (completed) stamp.changedAtMs else null,
-                        ),
-                    )
-                })
-            }
-            val exerciseId = requireNotNull(matchingExerciseId) { "Set not found: $setId" }
-            var overlay = current.uiOverlay
+        update { current ->
+            val record = current.requireCurrent()
+            val edited = record.setSetCompleted(now().toEpochMilli(), Writer.WATCH, setId, completed)
+            var overlay = current.uiOverlay[record.workoutId] ?: WorkoutUiOverlay()
             if (completed) {
-                val exercise = exercises.first { it.id == exerciseId }
-                val exerciseValue = requireNotNull(exercise.value)
-                val exerciseType = ExerciseType.fromValue(exerciseValue.exerciseType)
-                    ?: ExerciseType.WEIGHT_REPS
+                val exercise = edited.materialize().exercises.first { e -> e.sets.any { it.id == setId } }
+                val type = ExerciseType.fromValue(exercise.exerciseType) ?: ExerciseType.WEIGHT_REPS
                 val candidates = computeRecords(
-                    exercise.sets.filter { !it.deleted && it.value?.completed == true }.map { set ->
-                        val value = requireNotNull(set.value)
-                        SetPerformance(value.weight, value.reps, exerciseType, value.setType)
-                    },
+                    exercise.sets.filter { it.completed }.map { SetPerformance(it.weight, it.reps, type, it.setType) },
                 )
-                val alreadyAlerted = overlay.alertedRecordTypes[exerciseId].orEmpty()
-                val baseline = overlay.initialRecords[exerciseId].orEmpty()
-                newlyAlerted = candidates.filter { (type, value) ->
-                    baseline[type.value]?.let { value > it } == true && type.value !in alreadyAlerted
+                val alreadyAlerted = overlay.alertedRecordTypes[exercise.id].orEmpty()
+                val baseline = overlay.initialRecords[exercise.id].orEmpty()
+                newlyAlerted = candidates.filter { (recordType, value) ->
+                    baseline[recordType.value]?.let { value > it } == true && recordType.value !in alreadyAlerted
                 }.keys.toList()
                 overlay = overlay.copy(
-                    alertedRecordTypes = overlay.alertedRecordTypes +
-                        (exerciseId to (alreadyAlerted + newlyAlerted.map { it.value })),
+                    alertedRecordTypes = overlay.alertedRecordTypes + (exercise.id to (alreadyAlerted + newlyAlerted.map { it.value })),
                 )
             }
-            ActiveUpdate(ActiveWorkoutBody(active.workout.fields, exercises), overlay)
+            current.copy(open = current.open + (record.workoutId to edited), uiOverlay = current.uiOverlay + (record.workoutId to overlay))
         }
         return newlyAlerted
     }
 
     suspend fun addSet(workoutExerciseId: String): ActiveLoggedSet {
-        var added: ReplicaLoggedSet? = null
-        updateActive { current, active, stamp ->
-            var found = false
-            val exercises = active.workout.exercises.map { exercise ->
-                if (exercise.id != workoutExerciseId || exercise.deleted) return@map exercise
-                found = true
-                val set = ReplicaLoggedSet(
-                    id = newId(),
-                    version = stamp,
-                    deleted = false,
-                    position = (exercise.sets.filter { !it.deleted }.maxOfOrNull { it.position ?: -1 } ?: -1) + 1,
-                    value = LoggedSetFields(setType = "normal", completed = false),
-                )
-                added = set
-                exercise.copy(sets = (exercise.sets + set).sortedBy { it.id })
-            }
-            require(found) { "Workout exercise not found: $workoutExerciseId" }
-            ActiveUpdate(ActiveWorkoutBody(active.workout.fields, exercises), current.uiOverlay)
+        val setId = newId()
+        var edited: WorkoutRecord? = null
+        editCurrent { record, nowMs ->
+            record.addSet(nowMs, Writer.WATCH, workoutExerciseId, NewSet(id = setId)).also { edited = it }
         }
-        val set = requireNotNull(added)
-        val value = requireNotNull(set.value)
-        return ActiveLoggedSet(
-            id = set.id,
-            position = requireNotNull(set.position),
-            setType = value.setType,
-            weight = value.weight,
-            reps = value.reps,
-            durationSeconds = value.durationSeconds,
-            distanceMeters = value.distanceMeters,
-            rpe = value.rpe,
-            completed = value.completed,
-            completedAt = value.completedAtMs?.let { Instant.ofEpochMilli(it).toString() },
-        )
+        val exercises = requireNotNull(edited).materialize().toActiveWorkout(null).exercises
+        return exercises.first { it.id == workoutExerciseId }.sets.first { it.id == setId }
     }
 
     suspend fun removeSet(setId: String) {
-        updateActive { current, active, stamp ->
-            var found = false
-            val exercises = active.workout.exercises.map { exercise ->
-                exercise.copy(sets = exercise.sets.map { set ->
-                    if (set.id != setId || set.deleted) return@map set
-                    found = true
-                    set.copy(version = stamp, deleted = true, position = null, value = null)
-                })
-            }
-            require(found) { "Set not found: $setId" }
-            ActiveUpdate(ActiveWorkoutBody(active.workout.fields, exercises), current.uiOverlay)
-        }
+        editCurrent { record, nowMs -> record.deleteSet(nowMs, Writer.WATCH, setId) }
     }
 
     suspend fun deleteExercise(workoutExerciseId: String) {
-        updateActive { current, active, stamp ->
-            var found = false
-            val exercises = active.workout.exercises.map { exercise ->
-                if (exercise.id != workoutExerciseId || exercise.deleted) return@map exercise
-                found = true
-                exercise.copy(version = stamp, deleted = true, position = null, value = null)
+        update { current ->
+            val record = current.requireCurrent()
+            val edited = record.deleteExercise(now().toEpochMilli(), Writer.WATCH, workoutExerciseId)
+            val overlay = current.uiOverlay[record.workoutId]?.let {
+                it.copy(
+                    initialRecords = it.initialRecords - workoutExerciseId,
+                    alertedRecordTypes = it.alertedRecordTypes - workoutExerciseId,
+                )
             }
-            require(found) { "Workout exercise not found: $workoutExerciseId" }
-            ActiveUpdate(
-                ActiveWorkoutBody(active.workout.fields, exercises),
-                current.uiOverlay.copy(
-                    initialRecords = current.uiOverlay.initialRecords - workoutExerciseId,
-                    alertedRecordTypes = current.uiOverlay.alertedRecordTypes - workoutExerciseId,
-                ),
+            current.copy(
+                open = current.open + (record.workoutId to edited),
+                uiOverlay = if (overlay == null) current.uiOverlay else current.uiOverlay + (record.workoutId to overlay),
             )
         }
     }
 
     suspend fun discardWorkout(workoutId: String) {
-        store.updateData { current ->
-            val authored = current.currentActiveAuthored()
-            require(authored?.replica?.workoutId == workoutId) { "Active workout not found: $workoutId" }
-            val changedAt = nextStamp(authored.replica)
-            val discarded = WorkoutReplica(
-                workoutId = authored.replica.workoutId,
-                startedAtMs = authored.replica.startedAtMs,
-                changedAtMs = changedAt,
-                state = WorkoutReplicaState.Discarded,
-            )
+        update { current ->
+            val record = requireNotNull(current.open[workoutId]?.takeIf { it.isActive }) { "Active workout not found: $workoutId" }
             current.copy(
-                resolvedReplicas = current.resolvedReplicas.upsert(
-                    AuthoredWorkoutReplica(WorkoutWriter.WATCH, discarded),
-                ),
-                transportIntent = discarded,
-                uiOverlay = WorkoutUiOverlay(),
-            ).withDesiredMailbox()
+                open = current.open + (workoutId to record.discard(now().toEpochMilli(), Writer.WATCH)),
+                uiOverlay = current.uiOverlay - workoutId,
+            )
         }
     }
 
-    suspend fun finishWorkout(workoutId: String): WorkoutReplica {
-        var result: WorkoutReplica? = null
-        store.updateData { current ->
-            val authored = current.currentActiveAuthored()
-            if (authored?.replica?.workoutId != workoutId) {
-                result = current.pendingFinished.firstOrNull { it.workoutId == workoutId }
-                requireNotNull(result) { "Active or pending workout not found: $workoutId" }
-                return@updateData current
-            }
-            val active = authored.replica.state as WorkoutReplicaState.Active
-            val changedAt = nextStamp(authored.replica)
-            val finished = WorkoutReplica(
-                workoutId = authored.replica.workoutId,
-                startedAtMs = authored.replica.startedAtMs,
-                changedAtMs = changedAt,
-                state = WorkoutReplicaState.Finished(
-                    endedAtMs = changedAt,
-                    workout = materializeActiveWorkout(active.workout),
-                ),
-            )
-            result = finished
+    /** Finishes the workout. One that is finished but not yet acknowledged is left alone; an unknown id throws. */
+    suspend fun finishWorkout(workoutId: String) {
+        update { current ->
+            val record = requireNotNull(current.open[workoutId]) { "Workout not found: $workoutId" }
+            if (!record.isActive) return@update current
             current.copy(
-                resolvedReplicas = current.resolvedReplicas.upsert(
-                    AuthoredWorkoutReplica(WorkoutWriter.WATCH, finished),
-                ),
-                pendingFinished = current.pendingFinished.filterNot { it.workoutId == workoutId } + finished,
-                transportIntent = current.transportIntent?.takeUnless { it.workoutId == workoutId },
-                uiOverlay = WorkoutUiOverlay(),
-            ).withDesiredMailbox()
-        }
-        return requireNotNull(result)
-    }
-
-    suspend fun consumeReceipt(receipt: WorkoutReceipt) {
-        store.updateData { current ->
-            val matching = current.pendingFinished.firstOrNull {
-                it.workoutId == receipt.workoutId &&
-                    it.startedAtMs == receipt.watchStartedAtMs &&
-                    it.changedAtMs == receipt.watchChangedAtMs
-            } ?: return@updateData current
-            current.copy(pendingFinished = current.pendingFinished - matching).withDesiredMailbox()
-        }
-    }
-
-    suspend fun applyPhoneMailbox(mailbox: WorkoutMailbox): Boolean {
-        var accepted = false
-        val joinedChangedAtMs = now().toEpochMilli()
-        store.updateData { current ->
-            val validated = validateWorkoutMailbox(
-                WorkoutWriter.PHONE,
-                mailbox,
-                current.resolvedReplicas,
-            ) ?: return@updateData current
-            accepted = true
-            val next = validated.candidate?.let {
-                applyPhoneCandidate(current, it, joinedChangedAtMs)
-            } ?: current
-            next.consumeWatchReceipt(validated.watchReceipt).withDesiredMailbox()
-        }
-        return accepted
-    }
-
-    private fun applyPhoneCandidate(
-        current: WorkoutState,
-        candidate: WorkoutReplica,
-        joinedChangedAtMs: Long,
-    ): WorkoutState {
-        val incoming = AuthoredWorkoutReplica(WorkoutWriter.PHONE, candidate)
-        val existing = current.resolvedReplicas.firstOrNull {
-            it.replica.workoutId == candidate.workoutId
-        }
-        val resolved = existing?.let {
-            resolveSameWorkout(
-                it,
-                incoming,
-                WorkoutWriter.WATCH,
-                maxOf(joinedChangedAtMs, it.replica.changedAtMs + 1, candidate.changedAtMs + 1),
+                open = current.open + (workoutId to record.finish(now().toEpochMilli(), Writer.WATCH)),
+                uiOverlay = current.uiOverlay - workoutId,
             )
-        } ?: incoming
-        val next = current.copy(
-            resolvedReplicas = current.resolvedReplicas.upsert(resolved),
-            transportIntent = nextPhoneTransportIntent(current.transportIntent, existing, resolved, candidate),
-        )
-        return if (current.activeWorkout?.id == next.activeWorkout?.id) {
-            next
-        } else {
-            next.copy(uiOverlay = WorkoutUiOverlay())
         }
-    }
-
-    private fun nextPhoneTransportIntent(
-        intent: WorkoutReplica?,
-        existing: AuthoredWorkoutReplica?,
-        resolved: AuthoredWorkoutReplica,
-        candidate: WorkoutReplica,
-    ): WorkoutReplica? {
-        if (resolved.writer == WorkoutWriter.PHONE && intent?.workoutId == candidate.workoutId) return null
-        val watchJoinNeedsSending = existing != null &&
-            resolved.writer == WorkoutWriter.WATCH &&
-            resolved != existing &&
-            (
-                intent == null ||
-                    intent.workoutId == candidate.workoutId ||
-                    resolved.replica.generationIsAtLeast(intent)
-                )
-        if (watchJoinNeedsSending) return resolved.replica
-        val candidateActive = candidate.state as? WorkoutReplicaState.Active
-        val intentActive = intent?.state as? WorkoutReplicaState.Active
-        return if (
-            candidateActive != null &&
-            intentActive != null &&
-            intent.workoutId == candidate.workoutId &&
-            activeBodyDominates(candidateActive.workout, intentActive.workout)
-        ) null else intent
-    }
-
-    private fun WorkoutState.consumeWatchReceipt(receipt: WorkoutReceipt?): WorkoutState {
-        if (receipt == null) return this
-        val matching = pendingFinished.firstOrNull { receiptMatchesPendingFinish(receipt, it) }
-            ?: return this
-        return copy(pendingFinished = pendingFinished - matching)
     }
 
     suspend fun currentActiveWorkout(): ActiveWorkout? = state.first().activeWorkout
 
-    private suspend fun updateSet(setId: String, transform: (LoggedSetFields) -> LoggedSetFields) {
-        updateActive { current, active, stamp ->
-            var found = false
-            val exercises = active.workout.exercises.map { exercise ->
-                exercise.copy(sets = exercise.sets.map { set ->
-                    if (set.id != setId || set.deleted) return@map set
-                    found = true
-                    set.copy(version = stamp, value = transform(requireNotNull(set.value)))
-                })
-            }
-            require(found) { "Set not found: $setId" }
-            ActiveUpdate(ActiveWorkoutBody(active.workout.fields, exercises), current.uiOverlay)
+    private suspend fun editCurrent(change: (WorkoutRecord, Long) -> WorkoutRecord) {
+        update { current ->
+            val record = current.requireCurrent()
+            current.copy(open = current.open + (record.workoutId to change(record, now().toEpochMilli())))
         }
     }
 
-    private suspend fun updateActive(
-        transform: (WorkoutState, WorkoutReplicaState.Active, EntryVersion) -> ActiveUpdate,
-    ) {
-        store.updateData { current ->
-            val authored = requireNotNull(current.currentActiveAuthored()) { "No active workout" }
-            val active = authored.replica.state as WorkoutReplicaState.Active
-            val stamp = EntryVersion(nextStamp(authored.replica), WorkoutWriter.WATCH)
-            val update = transform(current, active, stamp)
-            val replica = authored.replica.copy(
-                changedAtMs = stamp.changedAtMs,
-                state = WorkoutReplicaState.Active(
-                    update.body.copy(
-                        exercises = update.body.exercises.sortedBy { it.id }.map { exercise ->
-                            exercise.copy(sets = exercise.sets.sortedBy { it.id })
-                        },
-                    ),
-                ),
-            )
-            current.copy(
-                resolvedReplicas = current.resolvedReplicas.upsert(
-                    AuthoredWorkoutReplica(WorkoutWriter.WATCH, replica),
-                ),
-                transportIntent = replica,
-                uiOverlay = update.overlay,
-            ).withDesiredMailbox()
-        }
+    private suspend fun update(transform: suspend (WorkoutState) -> WorkoutState) {
+        store.updateData { transform(it) }
+        onChanged()
     }
 
-    private fun nextStamp(replica: WorkoutReplica): Long =
-        maxOf(now().toEpochMilli(), replica.changedAtMs + 1)
+    private fun WorkoutState.requireCurrent(): WorkoutRecord = requireNotNull(currentRecord) { "No active workout" }
 }
 
-private data class CreatedWorkout(
-    val authored: AuthoredWorkoutReplica,
-    val overlay: WorkoutUiOverlay,
-)
-
-private data class ActiveUpdate(
-    val body: ActiveWorkoutBody,
-    val overlay: WorkoutUiOverlay,
-)
-
-private fun WorkoutState.currentActiveAuthored(): AuthoredWorkoutReplica? {
-    val current = selectCurrentGeneration(resolvedReplicas) ?: return null
-    return current.takeIf { it.replica.state is WorkoutReplicaState.Active }
-}
-
-private fun List<AuthoredWorkoutReplica>.upsert(candidate: AuthoredWorkoutReplica): List<AuthoredWorkoutReplica> =
-    (filterNot { it.replica.workoutId == candidate.replica.workoutId } + candidate)
-        .sortedWith(compareBy({ it.replica.startedAtMs }, { it.replica.workoutId }))
-
-private fun WorkoutState.withDesiredMailbox(): WorkoutState = copy(
-    desiredMailbox = WorkoutMailbox(
-        candidate = selectOutboundCandidate(WorkoutWriter.WATCH, pendingFinished, transportIntent),
-        watchReceipt = null,
-    ),
-)
-
-private fun WorkoutReplica.generationIsAtLeast(other: WorkoutReplica): Boolean =
-    startedAtMs > other.startedAtMs ||
-        (startedAtMs == other.startedAtMs && workoutId >= other.workoutId)
+private fun WorkoutRecord.liveSet(setId: String): SetEntry.Live =
+    exercises.flatMap { (it as? ExerciseEntry.Live)?.sets.orEmpty() }
+        .firstOrNull { it.id == setId } as? SetEntry.Live
+        ?: throw IllegalArgumentException("Set not found: $setId")
 
 private fun Throwable.rethrowIfCancellation() {
     if (this is CancellationException) throw this

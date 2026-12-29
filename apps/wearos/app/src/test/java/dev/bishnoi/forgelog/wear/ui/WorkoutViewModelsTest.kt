@@ -77,7 +77,38 @@ class WorkoutViewModelsTest {
     }
 
     @Test
-    fun `workout overview reports progress and finish moves session to mailbox queue`() = runBlocking {
+    fun `a workout the phone finished closes its screens and later taps do nothing`() = runBlocking {
+        fixture.seedReferenceState()
+        fixture.workouts.startWorkout("r1")
+        val overview = WorkoutOverviewViewModel(fixture.workouts, FinishWorkout(fixture.workouts), "w1")
+        val detail = ExerciseDetailViewModel(fixture.workouts, "we1")
+        withTimeout(5_000) { detail.uiState.first { it.sets.size == 2 } }
+        assertEquals(false, withTimeout(5_000) { overview.isGone.first() })
+
+        fixture.workouts.discardWorkout("w1")
+
+        withTimeout(5_000) { overview.isGone.first { it } }
+        withTimeout(5_000) { detail.isGone.first { it } }
+        detail.addSet()
+        detail.removeSet("s1")
+        val finished = CompletableDeferred<Unit>()
+        val discarded = CompletableDeferred<Unit>()
+        val deleted = CompletableDeferred<Unit>()
+        overview.finishWorkout { finished.complete(Unit) }
+        overview.discardWorkout { discarded.complete(Unit) }
+        detail.deleteExercise { deleted.complete(Unit) }
+        withTimeout(5_000) {
+            finished.await()
+            discarded.await()
+            deleted.await()
+        }
+        val unknown = CompletableDeferred<Unit>()
+        WorkoutOverviewViewModel(fixture.workouts, FinishWorkout(fixture.workouts), "dropped").finishWorkout { unknown.complete(Unit) }
+        withTimeout(5_000) { unknown.await() }
+    }
+
+    @Test
+    fun `workout overview reports progress and finish leaves the workout waiting for the phone`() = runBlocking {
         fixture.seedReferenceState()
         fixture.workouts.startWorkout("r1")
         fixture.workouts.markSetCompleted("s1", true)
@@ -96,7 +127,7 @@ class WorkoutViewModelsTest {
         withTimeout(5_000) { finished.await() }
 
         assertEquals(null, fixture.workouts.currentActiveWorkout())
-        assertEquals(listOf("w1"), fixture.workouts.pendingFinished.first().map { it.workoutId })
-        assertEquals("w1", fixture.workouts.state.first().desiredMailbox.candidate?.workoutId)
+        assertEquals(1, fixture.workouts.waitingForPhone.first())
+        assertEquals(setOf("w1"), fixture.workouts.state.first().open.keys)
     }
 }

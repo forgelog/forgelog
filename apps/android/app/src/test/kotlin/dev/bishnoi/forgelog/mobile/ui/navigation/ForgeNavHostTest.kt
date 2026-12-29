@@ -47,7 +47,7 @@ class ForgeNavHostTest {
             val id = app.store.workouts.getActive()!!.id
             app.services.activeWorkout().finishWorkoutWithRoutineAction(id, WorkoutFinishAction.FinishOnly)
         }
-        app.services.mailboxSignal.notifyApplied()
+        app.services.syncSignal.notifyApplied()
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
         Thread.sleep(300) // the screen looks the active workout up on the database thread
         org.robolectric.shadows.ShadowLooper.idleMainLooper()

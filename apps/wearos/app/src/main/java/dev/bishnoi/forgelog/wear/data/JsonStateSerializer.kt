@@ -2,51 +2,43 @@ package dev.bishnoi.forgelog.wear.data
 
 import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.Serializer
-import dev.bishnoi.forgelog.wear.sync.syncJson
 import java.io.InputStream
 import java.io.OutputStream
-import kotlinx.serialization.KSerializer
-import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 
-private class JsonStateSerializer<T>(
+internal val stateJson = Json {
+    ignoreUnknownKeys = true
+    encodeDefaults = true
+    classDiscriminator = "kind"
+}
+
+/**
+ * A JSON file in a versioned format. [decode] gets the text, its parsed root and its
+ * `formatVersion` and returns null for a version it does not know. Reading never writes: an
+ * upgraded file is stored by the next update.
+ */
+internal class JsonStateSerializer<T>(
     override val defaultValue: T,
-    private val serializer: KSerializer<T>,
-    private val isSupported: (T) -> Boolean,
-    private val upgradeLegacy: (String) -> T? = { null },
+    private val decode: (text: String, root: JsonObject, version: Int) -> T?,
+    private val encode: (T) -> String,
 ) : Serializer<T> {
     override suspend fun readFrom(input: InputStream): T {
         val text = input.bufferedReader(Charsets.UTF_8).readText()
-        val state = try {
-            syncJson.decodeFromString(serializer, text)
-        } catch (error: SerializationException) {
-            upgradeLegacy(text)?.let { return it }
+        return try {
+            val root = stateJson.parseToJsonElement(text) as? JsonObject ?: throw CorruptionException("State is not a JSON object")
+            val version = (root["formatVersion"] as? JsonPrimitive)?.intOrNull
+            decode(text, root, version ?: -1) ?: throw CorruptionException("Unsupported state format $version")
+        } catch (error: IllegalArgumentException) { // includes SerializationException
             throw CorruptionException("Unable to decode JSON state", error)
         }
-        if (!isSupported(state)) {
-            upgradeLegacy(text)?.let { return it }
-            throw CorruptionException("Unsupported JSON state format")
-        }
-        return state
     }
 
     override suspend fun writeTo(t: T, output: OutputStream) {
         val writer = output.bufferedWriter(Charsets.UTF_8)
-        writer.write(syncJson.encodeToString(serializer, t))
+        writer.write(encode(t))
         writer.flush()
     }
 }
-
-val ReferenceStateSerializer: Serializer<ReferenceState> =
-    JsonStateSerializer(
-        defaultValue = ReferenceState(),
-        serializer = ReferenceState.serializer(),
-        isSupported = { it.formatVersion == REFERENCE_STATE_FORMAT_VERSION },
-    )
-
-val WorkoutStateSerializer: Serializer<WorkoutState> =
-    JsonStateSerializer(
-        defaultValue = WorkoutState(),
-        serializer = WorkoutState.serializer(),
-        isSupported = { it.formatVersion == WORKOUT_STATE_FORMAT_VERSION },
-        upgradeLegacy = ::upgradeLegacyWorkoutState,
-    )

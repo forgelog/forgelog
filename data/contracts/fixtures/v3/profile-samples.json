@@ -1,0 +1,74 @@
+{
+ "valid": [
+  {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "name": "Mahendra",
+   "sex": "male",
+   "birth_date": "1990-01-01",
+   "height_cm": 180.0,
+   "bodyweight_kg": 82.5
+  },
+  {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "name": ""
+  }
+ ],
+ "unknown_fields": [
+  {
+   "protocol_version": 3,
+   "min_reader_version": 3,
+   "name": "Mahendra",
+   "sex": "male",
+   "birth_date": "1990-01-01",
+   "height_cm": 180.0,
+   "bodyweight_kg": 82.5,
+   "theme": "dark"
+  }
+ ],
+ "too_new": [
+  {
+   "protocol_version": 3,
+   "min_reader_version": 4,
+   "name": "Mahendra",
+   "sex": "male",
+   "birth_date": "1990-01-01",
+   "height_cm": 180.0,
+   "bodyweight_kg": 82.5
+  }
+ ],
+ "malformed": [
+  {
+   "name": "name-missing",
+   "payload": {
+    "protocol_version": 3,
+    "min_reader_version": 3,
+    "sex": "male",
+    "birth_date": "1990-01-01",
+    "height_cm": 180.0,
+    "bodyweight_kg": 82.5
+   }
+  },
+  {
+   "name": "height-is-a-string",
+   "payload": {
+    "protocol_version": 3,
+    "min_reader_version": 3,
+    "name": "Mahendra",
+    "sex": "male",
+    "birth_date": "1990-01-01",
+    "height_cm": "tall",
+    "bodyweight_kg": 82.5
+   }
+  },
+  {
+   "name": "infinite-weight",
+   "payload_text": "{\"protocol_version\": 3, \"min_reader_version\": 3, \"name\": \"Mahendra\", \"sex\": \"male\", \"birth_date\": \"1990-01-01\", \"height_cm\": 180.0, \"bodyweight_kg\": 1e999}"
+  },
+  {
+   "name": "array",
+   "payload_text": "[1]"
+  }
+ ]
+}

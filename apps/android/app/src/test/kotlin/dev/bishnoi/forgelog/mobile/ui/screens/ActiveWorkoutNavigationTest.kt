@@ -112,19 +112,19 @@ class ActiveWorkoutNavigationTest {
 
 
     @Test
-    fun `navigates home when a peer mailbox makes the workout terminal`() {
+    fun `navigates home when a watch update makes the workout terminal`() {
         val workout = fixtures.start("Finished on Watch")
         show(workout.id)
         rule.waitForText("Finished on Watch")
 
         fixtures.finish(workout.id)
-        app.services.mailboxSignal.notifyApplied()
+        app.services.syncSignal.notifyApplied()
 
         rule.waitForText("Test Home")
     }
 
     @Test
-    fun `does not pop a child screen when a peer mailbox makes the workout terminal`() {
+    fun `does not pop a child screen when a watch update makes the workout terminal`() {
         val workout = fixtures.start("Finished while picking")
         show(workout.id)
         rule.waitForText("Finished while picking")
@@ -132,7 +132,7 @@ class ActiveWorkoutNavigationTest {
         rule.waitForText("Add exercise")
 
         fixtures.finish(workout.id)
-        app.services.mailboxSignal.notifyApplied()
+        app.services.syncSignal.notifyApplied()
         rule.waitForIdle()
         Thread.sleep(300)
         rule.waitForIdle()

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dev.bishnoi.forgelog.wear.data.ReferenceRepository
 import dev.bishnoi.forgelog.wear.data.WorkoutRepository
 import dev.bishnoi.forgelog.wear.data.WorkoutStorageStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -14,7 +15,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-enum class SyncRequestState { IDLE, SENDING, SENT, FAILED }
+/** SYNCED means the phone answered with a newer routine list; sending the request alone is not enough. */
+enum class SyncRequestState { IDLE, SENDING, SYNCED, FAILED }
 
 data class RoutineListItem(val id: String, val name: String, val exerciseCount: Int)
 data class ActiveWorkoutListItem(val id: String, val name: String, val startedAt: String)
@@ -36,6 +38,13 @@ class RoutineListViewModel(
         .map { it == WorkoutStorageStatus.UNAVAILABLE }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
+    val lastSyncedAtMs: StateFlow<Long?> = references.state
+        .map { it.receivedAtMs }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val waitingForPhone: StateFlow<Int> = workouts.waitingForPhone
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
     private val _syncRequestState = MutableStateFlow(SyncRequestState.IDLE)
     val syncRequestState: StateFlow<SyncRequestState> = _syncRequestState.asStateFlow()
 
@@ -47,13 +56,19 @@ class RoutineListViewModel(
 
     fun requestSyncIfNeeded() {
         viewModelScope.launch {
-            if (references.state.first().snapshot == null) performSyncRequest()
+            if (references.state.first().list == null) performSyncRequest()
         }
     }
 
     private suspend fun performSyncRequest() {
         _syncRequestState.value = SyncRequestState.SENDING
-        val sent = try { syncWithPhone() } catch (_: Exception) { false }
-        _syncRequestState.value = if (sent) SyncRequestState.SENT else SyncRequestState.FAILED
+        val synced = try {
+            syncWithPhone()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            false
+        }
+        _syncRequestState.value = if (synced) SyncRequestState.SYNCED else SyncRequestState.FAILED
     }
 }

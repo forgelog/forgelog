@@ -15,7 +15,7 @@ plugins {
 }
 
 // After changing a dependency, refresh the lock files with:
-// ./gradlew buildEnvironment :core:dependencies :app:dependencies --write-locks
+// ./gradlew buildEnvironment :core:dependencies :app:dependencies :sync:dependencies --write-locks
 dependencyLocking {
     lockAllConfigurations()
 }

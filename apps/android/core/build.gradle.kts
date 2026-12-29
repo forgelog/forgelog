@@ -34,6 +34,8 @@ tasks.processTestResources {
 }
 
 dependencies {
+    // The shared phone/watch sync records, merge rules and engine.
+    api(project(":sync"))
     api(libs.kotlinx.serialization.json)
     api(libs.kotlinx.coroutines.core)
     api(libs.androidx.sqlite)

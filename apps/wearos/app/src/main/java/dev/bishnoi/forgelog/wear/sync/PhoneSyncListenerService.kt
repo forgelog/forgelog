@@ -5,91 +5,41 @@ import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer
 import com.google.android.gms.wearable.DataMapItem
 import com.google.android.gms.wearable.WearableListenerService
-import dev.bishnoi.forgelog.wear.data.ReferenceRepository
 import dev.bishnoi.forgelog.wear.data.WearStoreProvider
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.serialization.SerializationException
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 
-private const val PAYLOAD_KEY = "payload"
 private const val TAG = "PhoneSyncListener"
+private const val SAVE_TIMEOUT_MS = 20_000L
 
 /**
- * Receives the phone's SyncSnapshot (routines/exercises/PR baseline) so the
- * watch can start a workout and detect a PR offline. Mirrors the phone's
- * WearSyncListenerService: only unpacks bytes here, all writes go through
- * SyncRepository.
+ * Receives the phone's items. Play Services calls this on a background thread and the system may
+ * stop the process as soon as it returns, so everything is saved (and acknowledged) before that.
  */
 class PhoneSyncListenerService : WearableListenerService() {
-    private val scope = CoroutineScope(Dispatchers.IO)
-
     override fun onDataChanged(dataEvents: DataEventBuffer) {
-        try {
-            for (event in dataEvents) {
-                if (event.type != DataEvent.TYPE_CHANGED) continue
-                val path = event.dataItem.uri.path.orEmpty()
-                val dataMap = DataMapItem.fromDataItem(event.dataItem).dataMap
-                val stores = WearStoreProvider.get(applicationContext)
-                when {
-                    path == "/sync-snapshot" -> {
-                        val payload = dataMap.getString(PAYLOAD_KEY) ?: continue
-                        scope.launch {
-                            handleListenerFailure("Could not apply sync snapshot") {
-                                val applied = applySyncSnapshotPayload(payload, stores.references)
-                                if (!applied) {
-                                    Log.e(TAG, "Rejected malformed sync snapshot payload")
-                                } else {
-                                    stores.workoutMailboxSync.requestPublish()
-                                }
-                            }
-                        }
-                    }
-                    path == "/workout-mailbox/phone" -> {
-                        val payload = dataMap.getString(PAYLOAD_KEY) ?: continue
-                        scope.launch {
-                            handleListenerFailure("Could not apply workout mailbox") {
-                                val applied = stores.workoutMailboxSync.applyPeerPayload(payload)
-                                if (!applied) Log.e(TAG, "Rejected malformed workout mailbox payload")
-                            }
-                        }
-                    }
-                }
-            }
+        val changes = try {
+            dataEvents.mapNotNull(::toChange)
         } finally {
             dataEvents.release()
         }
+        if (changes.isEmpty()) return
+        try {
+            val handler = WearStoreProvider.get(applicationContext).phoneItems
+            val finished = runBlocking { withTimeoutOrNull(SAVE_TIMEOUT_MS) { handler.handle(changes) } }
+            if (finished == null) Log.w(TAG, "Saving the phone's items took longer than ${SAVE_TIMEOUT_MS}ms")
+        } catch (e: Exception) {
+            Log.e(TAG, "Could not apply the phone's items", e)
+        }
     }
-}
 
-private suspend fun handleListenerFailure(
-    message: String,
-    operation: suspend () -> Unit,
-) {
-    try {
-        operation()
-    } catch (error: Exception) {
-        error.rethrowIfCancellation()
-        Log.e(TAG, message, error)
-    }
-}
-
-private fun Exception.rethrowIfCancellation() {
-    if (this is CancellationException) throw this
-}
-
-suspend fun applySyncSnapshotPayload(payload: String, references: ReferenceRepository): Boolean {
-    val snapshot = try {
-        syncJson.decodeFromString(SyncSnapshot.serializer(), payload)
-    } catch (_: SerializationException) {
-        return false
-    }
-    if (snapshot.protocolVersion != SYNC_PROTOCOL_VERSION) return false
-    return try {
-        SyncRepository(references).applySnapshot(snapshot)
-        true
-    } catch (_: IllegalArgumentException) {
-        false
+    private fun toChange(event: DataEvent): ItemChange? = try {
+        val deleted = event.type == DataEvent.TYPE_DELETED
+        val uri = event.dataItem.uri
+        val payload = if (deleted) null else DataMapItem.fromDataItem(event.dataItem).dataMap.getByteArray(PayloadCodec.KEY)
+        ItemChange(deleted, uri.path.orEmpty(), uri.host.orEmpty(), payload)
+    } catch (e: Exception) {
+        Log.w(TAG, "Skipped an unreadable data event", e)
+        null
     }
 }

@@ -2,7 +2,6 @@ package dev.bishnoi.forgelog.wear.ui
 
 import dev.bishnoi.forgelog.wear.data.WearRepositoryTestFixture
 import dev.bishnoi.forgelog.wear.data.sampleRoutine
-import dev.bishnoi.forgelog.wear.data.sampleSnapshot
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -43,7 +42,7 @@ class RoutineViewModelsTest {
     }
 
     @Test
-    fun `request sync reports sending then success`() = runBlocking {
+    fun `request sync reports sending then synced only when the sync call confirms`() = runBlocking {
         val syncResult = CompletableDeferred<Boolean>()
         val viewModel = RoutineListViewModel(fixture.references, fixture.workouts) { syncResult.await() }
 
@@ -52,13 +51,39 @@ class RoutineViewModelsTest {
 
         syncResult.complete(true)
         assertEquals(
-            SyncRequestState.SENT,
-            withTimeout(5_000) { viewModel.syncRequestState.first { it == SyncRequestState.SENT } },
+            SyncRequestState.SYNCED,
+            withTimeout(5_000) { viewModel.syncRequestState.first { it == SyncRequestState.SYNCED } },
         )
     }
 
     @Test
-    fun `missing reference snapshot requests sync on home entry`() = runBlocking {
+    fun `a sync that is not confirmed shows as failed`() = runBlocking {
+        val viewModel = RoutineListViewModel(fixture.references, fixture.workouts) { false }
+
+        viewModel.requestSync()
+
+        assertEquals(
+            SyncRequestState.FAILED,
+            withTimeout(5_000) { viewModel.syncRequestState.first { it == SyncRequestState.FAILED } },
+        )
+    }
+
+    @Test
+    fun `last synced time and workouts waiting for the phone are exposed`() = runBlocking {
+        fixture.seedReferenceState()
+        fixture.workouts.startWorkout("r1")
+        fixture.workouts.finishWorkout("w1")
+        val viewModel = RoutineListViewModel(fixture.references, fixture.workouts) { true }
+
+        val lastSynced = withTimeout(5_000) { viewModel.lastSyncedAtMs.first { it != null } }
+        val waiting = withTimeout(5_000) { viewModel.waitingForPhone.first { it > 0 } }
+
+        assertEquals(fixture.clock.get().toEpochMilli(), lastSynced)
+        assertEquals(1, waiting)
+    }
+
+    @Test
+    fun `no routine list requests sync on home entry`() = runBlocking {
         var requests = 0
         val viewModel = RoutineListViewModel(fixture.references, fixture.workouts) {
             requests += 1
@@ -67,7 +92,7 @@ class RoutineViewModelsTest {
 
         viewModel.requestSyncIfNeeded()
 
-        withTimeout(5_000) { viewModel.syncRequestState.first { it == SyncRequestState.SENT } }
+        withTimeout(5_000) { viewModel.syncRequestState.first { it == SyncRequestState.SYNCED } }
         assertEquals(1, requests)
     }
 
@@ -104,13 +129,8 @@ class RoutineViewModelsTest {
     fun `routine detail opens existing workout instead of starting another`() = runBlocking {
         fixture.seedReferenceState()
         fixture.workouts.startWorkout("r1")
-        val secondRoutine = sampleRoutine().let { routine ->
-            routine.copy(
-                id = "r2",
-                exercises = routine.exercises.map { it.copy(routineId = "r2") },
-            )
-        }
-        fixture.references.replaceSnapshot(sampleSnapshot(routines = listOf(secondRoutine)))
+        val secondRoutine = sampleRoutine("r2")
+        fixture.seedReferenceState(listOf(secondRoutine))
         val viewModel = RoutineDetailViewModel(fixture.references, fixture.workouts, "r2")
         val openedWorkoutId = CompletableDeferred<String>()
 

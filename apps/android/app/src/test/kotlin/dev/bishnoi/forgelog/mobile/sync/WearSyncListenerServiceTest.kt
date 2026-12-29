@@ -5,13 +5,22 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataItem
+import com.google.android.gms.wearable.DataMap
 import com.google.android.gms.wearable.MessageEvent
-import dev.bishnoi.forgelog.core.sync.WearSyncTransport
-import dev.bishnoi.forgelog.mobile.AppContainer
-import dev.bishnoi.forgelog.mobile.ForgeLogApplication
-import java.io.File
-import java.io.IOException
+import dev.bishnoi.forgelog.core.application.WorkoutFinishAction
+import dev.bishnoi.forgelog.sync.Acks
+import dev.bishnoi.forgelog.sync.DecodeResult
+import dev.bishnoi.forgelog.sync.SyncPaths
+import dev.bishnoi.forgelog.sync.Writer
+import dev.bishnoi.forgelog.sync.decodeAcks
+import dev.bishnoi.forgelog.sync.decodeRoutineList
+import dev.bishnoi.forgelog.sync.decodeWorkout
+import dev.bishnoi.forgelog.sync.encodeAcks
+import dev.bishnoi.forgelog.sync.encodeWorkout
+import dev.bishnoi.forgelog.sync.revision
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -22,45 +31,6 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.annotation.Config
 
-/** Application whose watch transport is recorded instead of talking to Play Services. */
-class SyncTestApplication : ForgeLogApplication() {
-    val transport = RecordingTransport()
-
-    override fun createContainer() = AppContainer(this, transport)
-}
-
-class RecordingTransport : WearSyncTransport {
-    @Volatile var snapshots = 0
-    @Volatile var peerReads = 0
-    val mailboxes = java.util.concurrent.CopyOnWriteArrayList<String>()
-    @Volatile var failing = false
-
-    /** When set, reading the peer mailbox suspends until it completes (a slow Data Layer). */
-    @Volatile var peerGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
-
-    /** One element per completed publish, so tests can wait for background work without sleeping. */
-    val snapshotPublished = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.UNLIMITED)
-    val mailboxPublished = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.UNLIMITED)
-
-    override suspend fun publishSnapshot(json: String) {
-        if (failing) throw IOException("offline")
-        snapshots++
-        snapshotPublished.trySend(Unit)
-    }
-
-    override suspend fun publishWorkoutMailbox(json: String) {
-        if (failing) throw IOException("offline")
-        mailboxes += json
-        mailboxPublished.trySend(Unit)
-    }
-
-    override suspend fun getPeerWorkoutMailbox(): String? {
-        peerReads++
-        peerGate?.await()
-        return null
-    }
-}
-
 /**
  * The listener service in a process that was started just for it: no activity, no UI. What the
  * watch sent must be in the database by the time each callback returns.
@@ -70,102 +40,157 @@ class RecordingTransport : WearSyncTransport {
 class WearSyncListenerServiceTest {
     private val app get() = ApplicationProvider.getApplicationContext<Application>() as SyncTestApplication
     private val container get() = app.container
+    private val layer get() = app.layer
     private lateinit var service: WearSyncListenerService
+    private lateinit var workout: dev.bishnoi.forgelog.sync.WorkoutRecord
 
-    private val watchMailbox = File("../../../data/contracts/fixtures/workout-mailbox.json").readText()
+    private val watchPath = "/forgelog/v3/workout/watch/w1"
+    private val acksPath = "/forgelog/v3/acks/watch"
 
     @Before
     fun setUp() {
         service = Robolectric.setupService(WearSyncListenerService::class.java)
+        val exercise = runBlocking { container.services.store().exercises.list().first() }
+        workout = watchWorkout("w1", exercise.id, exercise.exerciseType)
     }
 
-    private fun changed(path: String, payload: String?, type: Int = DataEvent.TYPE_CHANGED): DataEvent {
-        val item = if (payload == null) {
-            fakeItem(path, androidx.core.os.bundleOf().let { com.google.android.gms.wearable.PutDataMapRequest.create(path).asPutDataRequest().data!! })
-        } else {
-            fakeItem(path, com.google.android.gms.wearable.PutDataMapRequest.create(path)
-                .apply { dataMap.putString("payload", payload) }.asPutDataRequest().data!!)
-        }
-        return event(type, item)
-    }
+    private fun item(path: String, json: String?, host: String = WATCH_NODE): DataItem =
+        FakeDataLayer.item(host, path, if (json == null) DataMap().toByteArray() else FakeDataLayer.packed(path, PayloadCodec.encode(json)))
 
-    private fun event(type: Int, item: DataItem) = object : DataEvent {
+    private fun event(item: DataItem, type: Int = DataEvent.TYPE_CHANGED) = object : DataEvent {
         override fun getType() = type
         override fun getDataItem() = item
         override fun freeze(): DataEvent = this
         override fun isDataValid() = true
     }
 
-    private fun activeWorkoutName(): String? = runBlocking { container.services.store().workouts.getActive()?.name }
+    private fun changed(path: String, json: String?) = event(item(path, json))
+
+    private fun activeName(): String? = runBlocking { container.services.store().workouts.getActive()?.name }
+
+    private fun awaitLayer(condition: () -> Boolean) = runBlocking {
+        withTimeout(30.seconds) { while (!condition()) layer.changes.receive() }
+    }
+
+    private fun savedAcks() = layer.json(SyncPaths.acks(Writer.PHONE))?.let { (decodeAcks(it) as DecodeResult.Ok).value.revisions }
 
     @Test
-    fun `a watch mailbox is in the database when the callback returns, with no UI running`() {
-        assertNull(activeWorkoutName())
+    fun `a watch workout is in the database and acknowledged when the callback returns, with no UI running`() {
+        assertNull(activeName())
 
-        service.handleDataEvents(listOf(changed("/workout-mailbox/watch", watchMailbox)))
+        service.handleDataEvents(listOf(changed(watchPath, encodeWorkout(workout))))
 
         // No waiting or polling: the work was finished inside the call.
-        assertEquals("Push Day", activeWorkoutName())
-        assertTrue("the committed state is published back", app.transport.mailboxes.isNotEmpty())
-        assertEquals("the snapshot is only published when asked for", 0, app.transport.snapshots)
+        assertEquals("Push Day", activeName())
+        assertEquals(mapOf("w1" to workout.revision(Writer.WATCH)), savedAcks())
+        // The workout may have set new records, so the watch's routines are brought up to date too.
+        assertNotNull(layer.entry(SyncPaths.ROUTINES))
     }
 
     @Test
-    fun `other paths, deleted events and payload-less items are ignored`() {
+    fun `a watch workout that the phone has not seen is not echoed back`() {
+        service.handleDataEvents(listOf(changed(watchPath, encodeWorkout(workout))))
+
+        assertEquals(emptyList<String>(), layer.paths().filter { it.startsWith("/forgelog/v3/workout/") })
+    }
+
+    @Test
+    fun `other paths, our own paths and invalid workout paths are ignored`() {
+        val json = encodeWorkout(workout)
+
         service.handleDataEvents(
             listOf(
-                changed("/workout-mailbox/watch/extra", watchMailbox),
-                changed("/workout-mailbox/phone", watchMailbox),
-                changed("/sync-snapshot", watchMailbox),
-                changed("/workout-mailbox/watch", watchMailbox, DataEvent.TYPE_DELETED),
-                changed("/workout-mailbox/watch", null),
+                changed("/forgelog/v3/workout/phone/w1", json),
+                changed("/forgelog/v3/routines", json),
+                changed("/forgelog/v3/workout/watch/", json),
+                changed("/forgelog/v3/workout/watch/a/b", json),
+                changed("/workout-mailbox/watch", json),
+                changed("/forgelog/v3/acks/phone", json),
             ),
         )
 
-        assertNull(activeWorkoutName())
-        assertTrue(app.transport.mailboxes.isEmpty())
+        assertNull(activeName())
+        assertTrue(layer.paths().isEmpty())
+    }
+
+    @Test
+    fun `a deleted watch item stops its acknowledgement`() {
+        service.handleDataEvents(listOf(changed(watchPath, encodeWorkout(workout))))
+        assertEquals(setOf("w1"), savedAcks()?.keys)
+
+        service.handleDataEvents(listOf(event(item(watchPath, null), DataEvent.TYPE_DELETED)))
+
+        assertEquals(emptyMap<String, Long>(), savedAcks())
+        assertEquals("the saved workout is kept", "Push Day", activeName())
     }
 
     @Test
     fun `an unreadable event does not stop the rest of the batch or escape`() {
-        val broken = event(DataEvent.TYPE_CHANGED, object : DataItem by fakeItem("/workout-mailbox/watch", ByteArray(0)) {
+        val broken = event(object : DataItem by item(watchPath, null) {
             override fun getData(): ByteArray = throw IllegalStateException("corrupt item")
         })
 
-        service.handleDataEvents(listOf(broken, changed("/workout-mailbox/watch", watchMailbox)))
+        service.handleDataEvents(listOf(broken, changed(watchPath, encodeWorkout(workout))))
 
-        assertEquals("Push Day", activeWorkoutName())
+        assertEquals("Push Day", activeName())
     }
 
     @Test
-    fun `a malformed payload is dropped and nothing escapes`() {
-        service.handleDataEvents(listOf(changed("/workout-mailbox/watch", "not-json{{")))
+    fun `a malformed payload is dropped, never acknowledged, and nothing escapes`() {
+        val notGzip = event(FakeDataLayer.item(WATCH_NODE, watchPath, FakeDataLayer.packed(watchPath, "plain".toByteArray())))
+        val noKey = event(FakeDataLayer.item(WATCH_NODE, watchPath, DataMap().toByteArray()))
 
-        assertNull(activeWorkoutName())
+        service.handleDataEvents(listOf(notGzip, noKey, changed(watchPath, "not-json{{"), changed(watchPath, """{"protocol_version":3}""")))
+
+        assertNull(activeName())
+        assertTrue("nothing was saved, so nothing is acknowledged", savedAcks().orEmpty().isEmpty())
     }
 
     @Test
-    fun `a failing transport does not make the callback throw and the data is still stored`() {
-        app.transport.failing = true
+    fun `a failing Data Layer does not make the callback throw and the data is still stored`() {
+        layer.failure = offline()
 
-        service.handleDataEvents(listOf(changed("/workout-mailbox/watch", watchMailbox)))
+        service.handleDataEvents(listOf(changed(watchPath, encodeWorkout(workout))))
 
-        assertEquals("Push Day", activeWorkoutName())
+        assertEquals("Push Day", activeName())
     }
 
     @Test
-    fun `a sync request publishes the snapshot before returning`() {
-        service.handleMessage("/request-sync")
+    fun `the watch acknowledging the phone's finished workout withdraws the phone's item`() {
+        // The engine lists its own items on a refresh, which the app does at every start; only then can it withdraw.
+        runBlocking { withTimeout(30.seconds) { container.engine.refreshNow() } }
+        val phoneWorkoutId = runBlocking { container.services.activeWorkout().startOrResumeWorkout().workout.id }
+        val path = SyncPaths.workout(Writer.PHONE, phoneWorkoutId)
+        awaitLayer { layer.entry(path) != null }
+        val started = (decodeWorkout(layer.json(path)!!) as DecodeResult.Ok).value.revision(Writer.PHONE)!!
+        runBlocking { container.services.activeWorkout().finishWorkoutWithRoutineAction(phoneWorkoutId, WorkoutFinishAction.FinishOnly) }
+        awaitLayer { (decodeWorkout(layer.json(path)!!) as DecodeResult.Ok).value.revision(Writer.PHONE)!! > started }
+        val finished = (decodeWorkout(layer.json(path)!!) as DecodeResult.Ok).value.revision(Writer.PHONE)!!
 
-        assertEquals(1, app.transport.snapshots)
+        service.handleDataEvents(listOf(changed(acksPath, encodeAcks(Acks(mapOf(phoneWorkoutId to finished))))))
+
+        assertNull("withdrawn before the callback returned", layer.entry(path))
+    }
+
+    @Test
+    fun `a sync request rewrites all reference data with a newer timestamp before returning`() {
+        service.handleMessage(SyncPaths.REQUEST_SYNC)
+        val first = (decodeRoutineList(layer.json(SyncPaths.ROUTINES)!!) as DecodeResult.Ok).value.publishedAtMs
+        assertNotNull(layer.entry(SyncPaths.PROFILE))
+
+        service.handleMessage(SyncPaths.REQUEST_SYNC)
+        val second = (decodeRoutineList(layer.json(SyncPaths.ROUTINES)!!) as DecodeResult.Ok).value.publishedAtMs
+
+        assertTrue("$second should be after $first", second > first)
     }
 
     @Test
     fun `other message paths are ignored`() {
-        service.handleMessage("/request-sync/extra")
+        service.handleMessage("/request-sync")
+        service.handleMessage("/forgelog/v3/request-sync/extra")
         service.handleMessage("/something-else")
 
-        assertEquals(0, app.transport.snapshots)
+        assertTrue(layer.paths().isEmpty())
     }
 
     @Test
@@ -180,5 +205,18 @@ class WearSyncListenerServiceTest {
         service.onMessageReceived(broken)
 
         assertNotNull(container)
+    }
+
+    @Test
+    fun `a reinstalled phone with an empty database gets the watch's workout back on the first refresh`() {
+        layer.inject(WATCH_NODE, watchPath, encodeWorkout(workout))
+        layer.inject(layer.localNode, "/forgelog/v3/workout/watch/ours", "ignored: written by this node")
+        assertNull(activeName())
+
+        val ok = runBlocking { withTimeout(30.seconds) { container.engine.refreshNow() } }
+
+        assertTrue(ok)
+        assertEquals("Push Day", activeName())
+        assertEquals(setOf("w1"), savedAcks()?.keys)
     }
 }

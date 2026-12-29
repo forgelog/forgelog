@@ -2,24 +2,24 @@
 
 ## Repo Map
 
-- `apps/android`: Phone app in Kotlin and Jetpack Compose. It replaced a React Native app and upgrades that app's database in place, so the app id, database file and shipped schema must not change.
+- `apps/android`: Phone app in Kotlin and Jetpack Compose. The app is not released yet, so there is no installed data to keep and no backward compatibility to maintain.
 - `apps/wearos`: Wear OS app in Kotlin and Jetpack Compose.
-- `data/contracts`: Shared sync schema and fixtures. Treat this as the contract source of truth for both suites.
+- `shared/sync`: Workout sync shared by both apps, in plain Kotlin.
+- `data/contracts`: The sync protocol, schema and fixtures. Treat this as the source of truth for both apps.
 
 ## Phone App
 
 - `core`: Pure JVM module with domain logic, validation, SQLite repositories, use cases and sync payloads.
-- `core/.../db/Schema.kt`: Immutable initial schema for migration 1. Add changes as new entries in `Migrations.kt`; never edit a shipped one.
+- `core/.../db/Schema.kt`: The whole schema as version 1 (database file `SQLite/forgelog.db`). Until the first release, edit it freely. After release, add changes as new entries in `Migrations.kt` and never edit a shipped one.
 - `core/.../db/repositories`: SQL lives here. `core/.../application` holds transactional use cases that coordinate repositories.
 - `app`: Compose UI. Screens keep state in ViewModels and reach data through `LocalAppServices`.
 - The exercise catalog is `app/src/main/assets/exercises.seed.json`.
-- Watch sync: `core/sync` has the logic (`WearSyncService`); `app/.../sync` has the Play Services transport and the `WearSyncListenerService`, which applies watch data to the database before its callback returns, even with no UI. `AppContainer.onUiStarted()` starts sync and refreshes on each foreground; after that every database write that changes the routine/record/profile snapshot republishes it.
+- Watch sync: workouts are `WorkoutRecord`s (`shared/sync`) stored in `workout_records` and merged only with the shared `merge`; `core/sync` has `PhoneWorkoutStore` (the engine's `WorkoutStore`) and `ReferencePublisher` (routines and profile for the watch); `app/.../sync` has the Data Layer transport and the `WearSyncListenerService`, which merges watch data into the database before its callback returns, even with no UI. `AppContainer.onUiStarted()` starts the engine and the publisher and refreshes on each foreground.
 
 ## Phone Tests
 
 - Default to tests on a real database; `StoreRule` (core) and `AppServicesRule` (app) provide one.
 - Screen tests run on Robolectric, one `<Screen>Test.kt` per screen; longer journeys go in `<Screen>FlowsTest.kt`. Prefer user-visible assertions.
-- `core/src/test/resources/shipped-schema` is the schema on users' devices. Never edit it.
 - Unit and screen tests: `cd apps/android && ./gradlew :core:test :app:testDebugUnitTest`.
 - Release build: `cd apps/android && ./gradlew :app:assembleRelease`.
 - Maestro flows live in `apps/android/.maestro`: `maestro --device <serial> test apps/android/.maestro`. They clear app data, so always pass `--device`. CI runs a smoke set on PRs and all of them on `main` and nightly.
@@ -29,18 +29,19 @@
 
 - UI lives in `apps/wearos/app/src/main/java/dev/bishnoi/forgelog/wear/ui`.
 - Pure Wear logic lives in `apps/wearos/app/src/main/java/dev/bishnoi/forgelog/wear/logic`.
-- JVM unit tests for pure logic and sync models go in `src/test`; anything needing Room, ViewModels, or Compose goes in `src/androidTest` and runs on the Gradle managed device.
+- JVM unit tests for logic, stored state and sync go in `src/test` (use `FakeDataStore` and `FakeDataLayer`; `WatchPhoneSyncTest` covers a whole exchange); anything needing a device or Compose goes in `src/androidTest` and runs on the Gradle managed device.
 - Per-screen Compose tests live in the matching `androidTest` package.
 - Shared Compose test rule extensions live in `ComposeTestHelpers.kt`.
 - Unit tests: `cd apps/wearos && ./gradlew testDebugUnitTest`.
 - Compose androidTest compile: `cd apps/wearos && ./gradlew compileDebugAndroidTestKotlin`.
 - Full instrumented verification runs through the Gradle managed device task in CI.
 
-## Sync Contracts
+## Sync
 
-- Both apps consume the contract shape from `data/contracts`.
-- When sync payloads change, update the schema, fixtures, validators, and both phone and Wear tests together.
-- Keep version-skew and malformed-payload fixtures current.
+- `data/contracts/README.md` is the protocol: read it before touching sync, and change it first.
+- `shared/sync` has the one implementation of records, merge rules and the sync engine, used by both apps as `:sync`. It is plain Kotlin with no Java or Android APIs so it can become Kotlin Multiplatform for iOS; `checkPortable` fails the build otherwise. Test it with `./gradlew :sync:check` from either app.
+- Each app supplies only a `WorkoutStore` and a `PeerTransport`. Never merge or stamp workouts outside the shared module.
+- When a payload changes, update the README, `sync.schema.json`, `fixtures/v3` and the tests in `shared/sync` together, then both apps.
 
 ## Working Rules
 

@@ -11,6 +11,7 @@ on:
     paths:
       - 'apps/wearos/**'
       - 'data/contracts/**'
+      - 'shared/**'
       - '.github/workflows/wearos.yml'
 
 jobs:

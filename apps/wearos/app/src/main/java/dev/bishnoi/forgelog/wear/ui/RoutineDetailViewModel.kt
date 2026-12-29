@@ -35,7 +35,7 @@ class RoutineDetailViewModel(
                 it.copy(
                     name = routine?.name ?: "Routine",
                     exercises = routine?.exercises.orEmpty().sortedBy { exercise -> exercise.position }.map { exercise ->
-                        RoutineExercisePreview(exercise.exercise.name, exercise.sets.size)
+                        RoutineExercisePreview(exercise.exerciseName, exercise.sets.size)
                     },
                 )
             }

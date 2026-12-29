@@ -5,12 +5,12 @@ import dev.bishnoi.forgelog.core.db.repositories.Exercises
 import dev.bishnoi.forgelog.core.db.repositories.Measurements
 import dev.bishnoi.forgelog.core.db.repositories.PersonalRecords
 import dev.bishnoi.forgelog.core.db.repositories.Profiles
+import dev.bishnoi.forgelog.core.db.repositories.ReferenceData
+import dev.bishnoi.forgelog.core.db.repositories.ReferenceSnapshot
 import dev.bishnoi.forgelog.core.db.repositories.RecordOverlayResult
 import dev.bishnoi.forgelog.core.db.repositories.Routines
-import dev.bishnoi.forgelog.core.db.repositories.SyncSnapshot
-import dev.bishnoi.forgelog.core.db.repositories.SyncSnapshots
-import dev.bishnoi.forgelog.core.db.repositories.WorkoutReconciliation
-import dev.bishnoi.forgelog.core.db.repositories.WorkoutReplicas
+import dev.bishnoi.forgelog.core.db.repositories.ActiveRecordOverlay
+import dev.bishnoi.forgelog.core.db.repositories.ActiveWorkouts
 import dev.bishnoi.forgelog.core.db.repositories.Workouts
 import dev.bishnoi.forgelog.core.model.Exercise
 import dev.bishnoi.forgelog.core.model.LoggedSet
@@ -23,11 +23,8 @@ import dev.bishnoi.forgelog.core.model.SetType
 import dev.bishnoi.forgelog.core.model.Workout
 import dev.bishnoi.forgelog.core.model.WorkoutDetail
 import dev.bishnoi.forgelog.core.model.WorkoutExercise
-import dev.bishnoi.forgelog.core.model.WorkoutMailbox
-import dev.bishnoi.forgelog.core.model.WorkoutReplica
-import dev.bishnoi.forgelog.core.sync.SyncStore
+import dev.bishnoi.forgelog.sync.WorkoutRecord
 import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.serialization.json.JsonElement
 import java.io.Closeable
 
 /*
@@ -118,52 +115,56 @@ class WorkoutStore internal constructor(private val db: DatabaseExecutor, privat
     fun hasCompletedSet(workout: WorkoutDetail): Boolean = Workouts.hasCompletedSet(workout)
 }
 
-/** The canonical (replica-backed) active-workout operations. */
-class WorkoutReplicaStore internal constructor(private val db: DatabaseExecutor, private val tx: TransactionRunner) {
+/**
+ * Active-workout operations on protocol 3 records. The edits that name a set or exercise return the
+ * id of the workout they changed.
+ */
+class ActiveWorkoutStore internal constructor(private val db: DatabaseExecutor, private val tx: TransactionRunner) {
     suspend fun start(routineId: String? = null, name: String? = null, nowMs: Long? = null): Workout =
-        tx.inTransaction { WorkoutReplicas.startActiveWorkoutReplica(it, routineId, name, nowMs) }
+        tx.inTransaction { ActiveWorkouts.start(it, routineId, name, nowMs) }
 
-    suspend fun getActive(): Workout? = WorkoutReplicas.getActiveWorkoutFromReplica(db)
+    suspend fun getActive(): Workout? = ActiveWorkouts.getActive(db)
 
-    suspend fun getDetail(workoutId: String): WorkoutDetail? = WorkoutReplicas.getWorkoutDetailFromReplica(db, workoutId)
+    suspend fun getDetail(workoutId: String): WorkoutDetail? = ActiveWorkouts.getDetail(db, workoutId)
 
     suspend fun addExercise(workoutId: String, exerciseId: String, nowMs: Long? = null): WorkoutExercise =
-        tx.inTransaction { WorkoutReplicas.addExerciseToActiveReplica(it, workoutId, exerciseId, nowMs) }
+        tx.inTransaction { ActiveWorkouts.addExercise(it, workoutId, exerciseId, nowMs) }
 
     suspend fun moveExercise(workoutExerciseId: String, delta: Int, nowMs: Long? = null) =
-        tx.inTransaction { WorkoutReplicas.moveActiveExercise(it, workoutExerciseId, delta, nowMs) }
+        tx.inTransaction { ActiveWorkouts.moveExercise(it, workoutExerciseId, delta, nowMs) }
 
     suspend fun addSet(workoutExerciseId: String, setType: SetType = SetType.NORMAL, nowMs: Long? = null): LoggedSet =
-        tx.inTransaction { WorkoutReplicas.addSetToActiveReplica(it, workoutExerciseId, setType, nowMs) }
+        tx.inTransaction { ActiveWorkouts.addSet(it, workoutExerciseId, setType, nowMs) }
 
-    suspend fun updateSetValues(setId: String, fields: LoggedSetValueUpdate, nowMs: Long? = null) =
-        tx.inTransaction { WorkoutReplicas.updateActiveSetValues(it, setId, fields, nowMs) }
+    suspend fun updateSetValues(setId: String, fields: LoggedSetValueUpdate, nowMs: Long? = null): String =
+        tx.inTransaction { ActiveWorkouts.updateSetValues(it, setId, fields, nowMs) }
 
-    suspend fun setSetCompletion(setId: String, completed: Boolean, nowMs: Long? = null) =
-        tx.inTransaction { WorkoutReplicas.setActiveSetCompletion(it, setId, completed, nowMs) }
+    suspend fun setSetCompletion(setId: String, completed: Boolean, nowMs: Long? = null): String =
+        tx.inTransaction { ActiveWorkouts.setSetCompletion(it, setId, completed, nowMs) }
 
-    suspend fun removeSet(setId: String, nowMs: Long? = null) =
-        tx.inTransaction { WorkoutReplicas.deleteActiveSet(it, setId, nowMs) }
+    suspend fun removeSet(setId: String, nowMs: Long? = null): String =
+        tx.inTransaction { ActiveWorkouts.deleteSet(it, setId, nowMs) }
 
-    suspend fun removeExercise(workoutExerciseId: String, nowMs: Long? = null) =
-        tx.inTransaction { WorkoutReplicas.deleteActiveExercise(it, workoutExerciseId, nowMs) }
+    suspend fun removeExercise(workoutExerciseId: String, nowMs: Long? = null): String =
+        tx.inTransaction { ActiveWorkouts.deleteExercise(it, workoutExerciseId, nowMs) }
 
-    suspend fun finish(workoutId: String, nowMs: Long? = null): WorkoutReplica =
-        tx.inTransaction { WorkoutReplicas.finishActiveWorkout(it, workoutId, nowMs) }
+    suspend fun finish(workoutId: String, nowMs: Long? = null): WorkoutRecord =
+        tx.inTransaction { ActiveWorkouts.finish(it, workoutId, nowMs) }
 
-    suspend fun discard(workoutId: String, nowMs: Long? = null): WorkoutReplica =
-        tx.inTransaction { WorkoutReplicas.discardActiveWorkout(it, workoutId, nowMs) }
+    suspend fun discard(workoutId: String, nowMs: Long? = null): WorkoutRecord =
+        tx.inTransaction { ActiveWorkouts.discard(it, workoutId, nowMs) }
 
     suspend fun updateName(workoutId: String, name: String, nowMs: Long? = null) =
-        tx.inTransaction { WorkoutReplicas.updateActiveWorkoutName(it, workoutId, name, nowMs) }
-
-    suspend fun getDesiredMailbox(): WorkoutMailbox = WorkoutReplicas.getDesiredPhoneMailbox(db)
+        tx.inTransaction { ActiveWorkouts.updateName(it, workoutId, name, nowMs) }
 
     suspend fun recomputeRecordOverlay(workoutId: String, newlyCompletedSetId: String? = null): RecordOverlayResult =
-        tx.inTransaction { WorkoutReplicas.recomputeActiveRecordOverlay(it, workoutId, newlyCompletedSetId) }
+        tx.inTransaction { ActiveWorkouts.recomputeRecordOverlay(it, workoutId, newlyCompletedSetId) }
 
-    suspend fun getRecordEvents(workoutId: String): List<PersonalRecordEvent> =
-        WorkoutReplicas.getActiveWorkoutRecordEvents(db, workoutId)
+    suspend fun workoutOfSet(setId: String): String? = ActiveWorkouts.workoutOfSet(db, setId)
+
+    suspend fun workoutOfExercise(workoutExerciseId: String): String? = ActiveWorkouts.workoutOfExercise(db, workoutExerciseId)
+
+    suspend fun getRecordEvents(workoutId: String): List<PersonalRecordEvent> = ActiveRecordOverlay.events(db, workoutId)
 }
 
 class CompletedWorkoutHistoryStore internal constructor(private val db: DatabaseExecutor) {
@@ -225,36 +226,23 @@ class ProfileStore internal constructor(private val db: DatabaseExecutor) {
     suspend fun setThemeMode(mode: ThemeMode) = Profiles.setThemeMode(db, mode)
 }
 
-class SyncStoreImpl internal constructor(private val db: DatabaseExecutor, private val tx: TransactionRunner) : SyncStore {
-    override suspend fun getSnapshot(): SyncSnapshot = SyncSnapshots.getSyncSnapshot(db)
-
-    override suspend fun applyWatchWorkoutMailbox(rawMailbox: JsonElement): Boolean =
-        tx.inTransaction { WorkoutReconciliation.applyWatchWorkoutMailbox(it, rawMailbox) }
-
-    override suspend fun retryRejectedWatchWorkouts(): Int =
-        tx.inTransaction { WorkoutReconciliation.retryRejectedWatchWorkouts(it) }
-
-    override suspend fun getDesiredWorkoutMailbox(): WorkoutMailbox = WorkoutReplicas.getDesiredPhoneMailbox(db)
-}
-
 /** Every persistence primitive bound to one executor (a transaction handle or the database). */
 class TransactionBoundStore internal constructor(executor: DatabaseExecutor, tx: TransactionRunner) {
     val exercises = ExerciseStore(executor)
     val routines = RoutineStore(executor, tx)
     val workouts = WorkoutStore(executor, tx)
-    val workoutReplicas = WorkoutReplicaStore(executor, tx)
+    val activeWorkouts = ActiveWorkoutStore(executor, tx)
     val completedWorkoutHistory = CompletedWorkoutHistoryStore(executor)
     val records = RecordStore(executor)
     val measurements = MeasurementStore(executor, tx)
     val profile = ProfileStore(executor)
-    val sync = SyncStoreImpl(executor, tx)
 }
 
-/** The UI-facing workout operations: canonical replica-backed reads/writes plus history queries. */
+/** The UI-facing workout operations: record-backed reads/writes plus history queries. */
 class MobileWorkouts internal constructor(private val store: TransactionBoundStore) {
-    suspend fun getActive(): Workout? = store.workoutReplicas.getActive()
+    suspend fun getActive(): Workout? = store.activeWorkouts.getActive()
 
-    suspend fun getDetail(workoutId: String): WorkoutDetail? = store.workoutReplicas.getDetail(workoutId)
+    suspend fun getDetail(workoutId: String): WorkoutDetail? = store.activeWorkouts.getDetail(workoutId)
 
     suspend fun getPreviousExerciseSets(exerciseId: String, excludeWorkoutId: String): List<LoggedSet> =
         store.workouts.getPreviousExerciseSets(exerciseId, excludeWorkoutId)
@@ -263,17 +251,17 @@ class MobileWorkouts internal constructor(private val store: TransactionBoundSto
         store.workouts.listExerciseHistory(exerciseId)
 
     suspend fun addExercise(workoutId: String, exerciseId: String): WorkoutExercise =
-        store.workoutReplicas.addExercise(workoutId, exerciseId)
+        store.activeWorkouts.addExercise(workoutId, exerciseId)
 
     suspend fun moveExercise(workoutExerciseId: String, delta: Int) =
-        store.workoutReplicas.moveExercise(workoutExerciseId, delta)
+        store.activeWorkouts.moveExercise(workoutExerciseId, delta)
 
     suspend fun addSet(workoutExerciseId: String, setType: SetType = SetType.NORMAL): LoggedSet =
-        store.workoutReplicas.addSet(workoutExerciseId, setType)
+        store.activeWorkouts.addSet(workoutExerciseId, setType)
 
-    suspend fun finish(workoutId: String): WorkoutReplica = store.workoutReplicas.finish(workoutId)
+    suspend fun finish(workoutId: String): WorkoutRecord = store.activeWorkouts.finish(workoutId)
 
-    suspend fun updateName(workoutId: String, name: String) = store.workoutReplicas.updateName(workoutId, name)
+    suspend fun updateName(workoutId: String, name: String) = store.activeWorkouts.updateName(workoutId, name)
 
     suspend fun list(): List<Workout> = store.workouts.list()
 
@@ -311,7 +299,9 @@ class MobileStore private constructor(internal val database: ForgeDatabase) : Cl
     val records = MobileRecords(primitives)
     val measurements: MeasurementStore get() = primitives.measurements
     val profile: ProfileStore get() = primitives.profile
-    val sync: SyncStoreImpl get() = primitives.sync
+
+    /** The routines and profile as the watch gets them. */
+    suspend fun referenceData(): ReferenceSnapshot = ReferenceData.load(database)
 
     /** Emits after every committed write, so screens can refresh. Conflated: collectors just re-query. */
     val changes: SharedFlow<Unit> get() = database.changes
@@ -334,15 +324,11 @@ class MobileStore private constructor(internal val database: ForgeDatabase) : Cl
             )
         }
 
-    /** Applies any migrations that [DatabaseConfig.migrateTo] held back (upgrade-path tests). */
-    internal suspend fun migrateToLatest() = Migrations.runMigrations(database)
-
     override fun close() = database.close()
 
     companion object {
         /**
-         * Opens (creating, migrating and seeding when needed) the database file at [path]. The RN
-         * app's file is `<files dir>/SQLite/forgelog-v1.db`; it opens and upgrades in place.
+         * Opens (creating, migrating and seeding when needed) the database file at [path].
          * [seedExercises] is invoked only if the catalog has to be seeded.
          */
         suspend fun open(
@@ -351,7 +337,7 @@ class MobileStore private constructor(internal val database: ForgeDatabase) : Cl
             config: DatabaseConfig = DatabaseConfig(),
         ): MobileStore = MobileStore(ForgeDatabase.open(path, config.copy(seedExercises = seedExercises)))
 
-        /** Opens with a fully custom [config] (tests: partial migrations, fake clocks). */
+        /** Opens with a fully custom [config] (tests: fake clocks). */
         suspend fun open(path: String, config: DatabaseConfig): MobileStore = MobileStore(ForgeDatabase.open(path, config))
     }
 }

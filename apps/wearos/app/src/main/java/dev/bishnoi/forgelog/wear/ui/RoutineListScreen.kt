@@ -14,10 +14,13 @@ import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import androidx.wear.compose.material.Chip
+import androidx.wear.compose.material.ChipColors
 import androidx.wear.compose.material.ChipDefaults
 import androidx.wear.compose.material.ListHeader
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
+import dev.bishnoi.forgelog.wear.logic.lastSyncedLabel
+import dev.bishnoi.forgelog.wear.logic.waitingForPhoneLabel
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -25,10 +28,10 @@ import java.time.format.DateTimeFormatter
 private val workoutStartFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
 private fun syncButtonLabel(state: SyncRequestState): String = when (state) {
-    SyncRequestState.IDLE -> "Sync Routines"
-    SyncRequestState.SENDING -> "Requesting sync…"
-    SyncRequestState.SENT -> "Sync requested"
-    SyncRequestState.FAILED -> "Phone not reachable"
+    SyncRequestState.IDLE -> "Sync"
+    SyncRequestState.SENDING -> "Syncing…"
+    SyncRequestState.SYNCED -> "Synced"
+    SyncRequestState.FAILED -> "Sync failed"
 }
 
 private fun exerciseCountLabel(count: Int): String =
@@ -41,6 +44,9 @@ fun RoutineListScreen(
     activeWorkout: ActiveWorkoutListItem? = null,
     workoutStorageError: Boolean = false,
     syncRequestState: SyncRequestState = SyncRequestState.IDLE,
+    lastSyncedAtMs: Long? = null,
+    waitingForPhone: Int = 0,
+    nowMs: Long = System.currentTimeMillis(),
     onOpenRoutine: (String) -> Unit,
     onResumeWorkout: (String) -> Unit = {},
     onRequestSync: () -> Unit = {},
@@ -70,13 +76,8 @@ fun RoutineListScreen(
                     style = MaterialTheme.typography.caption2,
                     textAlign = TextAlign.Center,
                 )
-                Chip(
-                    label = { Text(syncButtonLabel(syncRequestState)) },
-                    onClick = onRequestSync,
-                    enabled = syncRequestState != SyncRequestState.SENDING,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ChipDefaults.primaryChipColors(),
-                )
+                SyncChip(syncRequestState, onRequestSync, ChipDefaults.primaryChipColors())
+                SyncStatusText(lastSyncedAtMs, waitingForPhone, nowMs)
             }
         } else {
             val listState = rememberScalingLazyListState()
@@ -118,8 +119,40 @@ fun RoutineListScreen(
                             )
                         }
                     }
+                    item { SyncChip(syncRequestState, onRequestSync, ChipDefaults.secondaryChipColors()) }
+                    if (lastSyncedAtMs != null || waitingForPhone > 0) {
+                        item { SyncStatusText(lastSyncedAtMs, waitingForPhone, nowMs) }
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SyncChip(state: SyncRequestState, onClick: () -> Unit, colors: ChipColors) {
+    Chip(
+        label = { Text(syncButtonLabel(state)) },
+        secondaryLabel = if (state == SyncRequestState.FAILED) {
+            { Text("Open or update ForgeLog on your phone", maxLines = 3) }
+        } else {
+            null
+        },
+        onClick = onClick,
+        enabled = state != SyncRequestState.SENDING,
+        modifier = Modifier.fillMaxWidth(),
+        colors = colors,
+    )
+}
+
+@Composable
+private fun SyncStatusText(lastSyncedAtMs: Long?, waitingForPhone: Int, nowMs: Long) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        if (lastSyncedAtMs != null) {
+            Text(lastSyncedLabel(nowMs, lastSyncedAtMs), style = MaterialTheme.typography.caption3, textAlign = TextAlign.Center)
+        }
+        if (waitingForPhone > 0) {
+            Text(waitingForPhoneLabel(waitingForPhone), style = MaterialTheme.typography.caption3, textAlign = TextAlign.Center)
         }
     }
 }
