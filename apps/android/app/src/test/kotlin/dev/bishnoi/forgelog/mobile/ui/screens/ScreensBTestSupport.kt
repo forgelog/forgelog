@@ -5,7 +5,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -51,14 +50,8 @@ internal fun ComposeContentTestRule.awaitUntil(timeoutMillis: Long = 20_000, con
     }
 }
 
-internal fun ComposeContentTestRule.waitForText(text: String, timeoutMillis: Long = 10_000) =
-    awaitUntil(timeoutMillis) { onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
-
 internal fun ComposeContentTestRule.waitForLabel(label: String, timeoutMillis: Long = 10_000) =
     awaitUntil(timeoutMillis) { onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty() }
-
-internal fun ComposeContentTestRule.waitForTag(tag: String, timeoutMillis: Long = 10_000) =
-    awaitUntil(timeoutMillis) { onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
 
 internal fun ComposeContentTestRule.waitForNoLabel(label: String, timeoutMillis: Long = 10_000) =
     awaitUntil(timeoutMillis) { onAllNodesWithContentDescription(label).fetchSemanticsNodes().isEmpty() }
