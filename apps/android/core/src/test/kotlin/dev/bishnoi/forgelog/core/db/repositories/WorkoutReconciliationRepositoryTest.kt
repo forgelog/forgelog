@@ -297,6 +297,7 @@ class WorkoutReconciliationRepositoryTest {
     @Test
     fun `recovering a set-aside finish ends the copy still active on the phone`() = runBlocking {
         val workout = WorkoutReplicas.startActiveWorkoutReplica(db, name = "Both", nowMs = 1000)
+        WorkoutReplicas.recomputeActiveRecordOverlay(db, workout.id)
         val active = single().replica
         rejectWritesOf(workout.id)
         val finished = active.copy(
@@ -305,6 +306,7 @@ class WorkoutReconciliationRepositoryTest {
         )
         apply(finished, 1200)
         assertIs<WorkoutReplicaState.Active>(single().replica.state)
+        assertEquals(1, count("SELECT COUNT(*) FROM active_workout_overlay"))
 
         db.exec("DROP TRIGGER reject_watch_projection")
         WorkoutReconciliation.retryRejectedWatchWorkouts(db, 1300)
