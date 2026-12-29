@@ -48,7 +48,9 @@ jobs:
   build-debug-apk:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: test
+    # The debug APK is only consumed by release.yml on push to main; PRs already
+    # compile the debug variant in the `test` job.
+    if: github.event_name == 'push'
     defaults:
       run:
         working-directory: apps/android
@@ -74,7 +76,6 @@ jobs:
   build-release-apk:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: test
     defaults:
       run:
         working-directory: apps/android
@@ -88,7 +89,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@3f131e8634966bd73d06cc69884922b02e6faf92 # v6.2.0
 
       # Pull requests from forks have no secrets; the build then signs with the debug key.
-      - name: Build release APK
+      - name: Build release APK and AAB
         env:
           FORGELOG_RELEASE_KEYSTORE_BASE64: ${{ secrets.FORGELOG_RELEASE_KEYSTORE_BASE64 }}
           FORGELOG_RELEASE_STORE_PASSWORD: ${{ secrets.FORGELOG_RELEASE_STORE_PASSWORD }}
@@ -98,8 +99,15 @@ jobs:
           if [ -n "${FORGELOG_RELEASE_KEYSTORE_BASE64:-}" ]; then
             echo "$FORGELOG_RELEASE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
             export FORGELOG_RELEASE_STORE_FILE="$RUNNER_TEMP/release.jks"
+          elif [ "${{ github.event_name }}" = "push" ]; then
+            echo "FORGELOG_RELEASE_KEYSTORE_BASE64 is required for push builds." >&2
+            exit 1
           fi
-          ./gradlew :app:assembleRelease
+          if [ "${{ github.event_name }}" = "push" ]; then
+            ./gradlew :app:assembleRelease :app:bundleRelease
+          else
+            ./gradlew :app:assembleRelease
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -108,19 +116,29 @@ jobs:
           path: apps/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
 
+      - name: Upload AAB
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: forgelog-release-aab
+          path: apps/android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+
   maestro-pr:
     name: Maestro PR (${{ matrix.shard }})
     runs-on: ubuntu-latest
     needs: build-release-apk
-    if: github.event_name != 'schedule'
+    if: github.event_name == 'pull_request'
     strategy:
       fail-fast: false
       matrix:
         include:
           - shard: smoke
             flows: apps/android/.maestro/smoke.yaml
-          - shard: workout-log
-            flows: apps/android/.maestro/workout-log.yaml
+          - shard: workout-log-strength
+            flows: apps/android/.maestro/workout-log-strength.yaml
+          - shard: workout-log-bodyweight-duration
+            flows: apps/android/.maestro/workout-log-bodyweight-duration.yaml
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
@@ -140,6 +158,28 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      - name: AVD cache
+        id: avd-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-34-google_apis-x86_64-pixel_7-v1
+
+      - name: Create AVD and generate snapshot for caching
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          avd-name: forgelog_pixel_7_api34
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-metrics
+          script: echo "Generated AVD snapshot for caching."
+
       - name: Run Maestro PR journeys
         id: maestro-pr
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
@@ -148,6 +188,9 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_7
+          avd-name: forgelog_pixel_7_api34
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-metrics
           script: |
             adb install -r artifacts/android-release/app-release.apk
             mkdir -p artifacts/maestro-pr/${{ matrix.shard }}
@@ -173,8 +216,10 @@ jobs:
             flows: apps/android/.maestro/smoke.yaml apps/android/.maestro/first-launch-profile.yaml
           - shard: routines
             flows: apps/android/.maestro/routine-crud.yaml apps/android/.maestro/workout-recovery.yaml
-          - shard: workout-log
-            flows: apps/android/.maestro/workout-log.yaml
+          - shard: workout-log-strength
+            flows: apps/android/.maestro/workout-log-strength.yaml
+          - shard: workout-log-bodyweight-duration
+            flows: apps/android/.maestro/workout-log-bodyweight-duration.yaml
     permissions:
       contents: read
     steps:
@@ -196,6 +241,28 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      - name: AVD cache
+        id: avd-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-34-google_apis-x86_64-pixel_7-v1
+
+      - name: Create AVD and generate snapshot for caching
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          avd-name: forgelog_pixel_7_api34
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-metrics
+          script: echo "Generated AVD snapshot for caching."
+
       - name: Run nightly Maestro journeys
         id: maestro-nightly
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
@@ -204,6 +271,9 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_7
+          avd-name: forgelog_pixel_7_api34
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-metrics
           script: |
             adb install -r artifacts/android-release/app-release.apk
             mkdir -p artifacts/maestro-nightly/${{ matrix.shard }}
@@ -216,40 +286,3 @@ jobs:
           name: android-maestro-nightly-${{ matrix.shard }}-failure
           path: |
             artifacts/maestro-nightly/${{ matrix.shard }}/
-
-  build-release-aab:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    needs: test
-    if: github.event_name == 'push'
-    defaults:
-      run:
-        working-directory: apps/android
-    steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-        with:
-          persist-credentials: false
-
-      - uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d # v4.2.0
-
-      - uses: gradle/actions/setup-gradle@3f131e8634966bd73d06cc69884922b02e6faf92 # v6.2.0
-
-      - name: Decode release keystore
-        env:
-          FORGELOG_RELEASE_KEYSTORE_BASE64: ${{ secrets.FORGELOG_RELEASE_KEYSTORE_BASE64 }}
-        run: echo "$FORGELOG_RELEASE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
-
-      - name: Build release AAB
-        env:
-          FORGELOG_RELEASE_STORE_FILE: ${{ runner.temp }}/release.jks
-          FORGELOG_RELEASE_STORE_PASSWORD: ${{ secrets.FORGELOG_RELEASE_STORE_PASSWORD }}
-          FORGELOG_RELEASE_KEY_ALIAS: ${{ secrets.FORGELOG_RELEASE_KEY_ALIAS }}
-          FORGELOG_RELEASE_KEY_PASSWORD: ${{ secrets.FORGELOG_RELEASE_KEY_PASSWORD }}
-        run: ./gradlew :app:bundleRelease
-
-      - name: Upload AAB
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: forgelog-release-aab
-          path: apps/android/app/build/outputs/bundle/release/app-release.aab
-          if-no-files-found: error
