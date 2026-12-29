@@ -19,8 +19,8 @@ android {
         targetSdk = 36
         // Scheme: [targetSdk:2][formFactor:1][version:6], see apps/wearos/app/build.gradle.kts. Phones are
         // form factor 1. The Release workflow names the GitHub release after versionName.
-        versionCode = 361000105
-        versionName = "0.1.5"
+        versionCode = 361000200
+        versionName = "0.2.0"
 
         androidResources.localeFilters += "en"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
