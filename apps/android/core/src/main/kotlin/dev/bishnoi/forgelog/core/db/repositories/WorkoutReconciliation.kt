@@ -18,6 +18,7 @@ import dev.bishnoi.forgelog.core.util.jsNumberToString
 import dev.bishnoi.forgelog.core.util.jsToNumber
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -116,6 +117,12 @@ object WorkoutReconciliation {
 
         WorkoutReplicas.saveAuthoredWorkoutReplica(db, resolved)
         val state = resolved.replica.state
+        if (state is WorkoutReplicaState.Active) {
+            // The watch may have completed or changed a record set; the PR badges come from here.
+            WorkoutReplicas.recomputeActiveRecordOverlay(db, resolved.replica.workoutId)
+        } else {
+            db.run("DELETE FROM active_workout_overlay WHERE workout_id = ?", resolved.replica.workoutId)
+        }
         if (state is WorkoutReplicaState.Finished) {
             WorkoutReplicas.writeFinishedWorkoutTreeInDb(
                 db,
@@ -229,6 +236,60 @@ object WorkoutReconciliation {
         return true
     }
 
+    /** Busy, locked, out of memory, read-only, interrupted, I/O error, disk full, cannot open. */
+    private val TEMPORARY_SQLITE_CODES = setOf(5, 6, 7, 8, 9, 10, 13, 14)
+    private val SQLITE_CODE = Regex("^Error code: (\\d+)")
+
+    /**
+     * androidx.sqlite reports the result code only in the message (and its exception is a different
+     * class on Android than on the JVM). The low byte is the primary code.
+     */
+    internal fun isTemporaryStorageFailure(error: Exception): Boolean {
+        val code = SQLITE_CODE.find(error.message.orEmpty())?.groupValues?.get(1)?.toIntOrNull() ?: return false
+        return (code and 0xff) in TEMPORARY_SQLITE_CODES
+    }
+
+    /**
+     * Tries the finished watch workouts in `rejected_watch_workouts` again. The watch has already
+     * dropped them, so this is how one comes back once an app update can read or write it. Returns
+     * how many made it into history; the rest stay for next time.
+     */
+    suspend fun retryRejectedWatchWorkouts(db: DatabaseExecutor, nowMs: Long = db.nowMs()): Int {
+        val rows = db.all(
+            "SELECT rowid, candidate_json FROM rejected_watch_workouts ORDER BY started_at_ms, changed_at_ms",
+        ) { it.long(0) to it.text(1) }
+        return rows.count { (rowId, candidateJson) -> retryRejected(db, rowId, candidateJson, nowMs) }
+    }
+
+    private suspend fun retryRejected(db: DatabaseExecutor, rowId: Long, candidateJson: String, nowMs: Long): Boolean {
+        val known = WorkoutReplicas.listAuthoredWorkoutReplicas(db)
+        val rawMailbox = JsonObject(
+            mapOf(
+                "protocol_version" to JsonPrimitive(1),
+                "candidate" to Json.parseToJsonElement(candidateJson),
+                "watch_receipt" to JsonNull,
+            ),
+        )
+        val candidate = WorkoutMailboxValidator.validateWorkoutMailbox(WorkoutWriter.WATCH, rawMailbox, known)?.candidate
+            ?: return false
+        db.run("SAVEPOINT retry_watch_workout")
+        return try {
+            val intent = WorkoutReplicas.getDesiredPhoneMailbox(db).candidate
+            // The receipt went out when the workout was set aside, so only the phone's own intent changes.
+            val reconciled = reconcileCandidate(db, known, candidate, intent, receipt = null, nowMs = nowMs)
+            WorkoutReplicas.setPhoneTransportIntent(db, reconciled.transportIntent)
+            db.run("DELETE FROM rejected_watch_workouts WHERE rowid = ?", rowId)
+            db.run("RELEASE retry_watch_workout")
+            true
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            db.run("ROLLBACK TO retry_watch_workout")
+            db.run("RELEASE retry_watch_workout")
+            false
+        }
+    }
+
     /**
      * Reduces a mailbox written by the watch into durable state. Returns false when the mailbox is
      * unusable and cannot even be acknowledged (it is then ignored); an invalid or unwritable
@@ -260,6 +321,8 @@ object WorkoutReconciliation {
             } catch (error: Exception) {
                 db.run("ROLLBACK TO apply_watch_candidate")
                 db.run("RELEASE apply_watch_candidate")
+                // Not the workout's fault: without a receipt the watch keeps it and sends it again.
+                if (isTemporaryStorageFailure(error)) throw error
                 if (quarantineFinishedCandidate(db, rawMailbox, "unwritable", nowMs)) return true
                 throw error
             }

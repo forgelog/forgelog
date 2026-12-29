@@ -184,7 +184,8 @@ fun parseNonNegativeNumber(raw: String): ParsedNumber {
 fun parseNonNegativeInteger(raw: String): ParsedNumber {
     val parsed = parseNonNegativeNumber(raw)
     if (parsed !is ParsedNumber.Value) return parsed
-    return if (jsIsInteger(parsed.value)) parsed else ParsedNumber.Rejected
+    // Stored as Int: anything larger would silently become another number.
+    return if (jsIsInteger(parsed.value) && parsed.value <= Int.MAX_VALUE) parsed else ParsedNumber.Rejected
 }
 
 private fun loggedValue(type: ExerciseType, set: SetLike): Double? = when (type) {

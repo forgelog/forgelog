@@ -218,4 +218,10 @@ class SetFieldsTest {
         assertEquals(ParsedNumber.Rejected, parseNonNegativeNumber("1,5"))
         assertEquals(ParsedNumber.Rejected, parseNonNegativeNumber("."))
     }
+
+    @Test
+    fun `whole numbers too large to store are rejected instead of changed`() {
+        assertEquals(ParsedNumber.Rejected, parseNonNegativeInteger("3000000000"))
+        assertEquals(ParsedNumber.Value(2147483647.0), parseNonNegativeInteger("2147483647"))
+    }
 }

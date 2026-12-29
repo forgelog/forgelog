@@ -1,6 +1,8 @@
 package dev.bishnoi.forgelog.core.db.repositories
 
 import dev.bishnoi.forgelog.core.db.ExerciseFilters
+import dev.bishnoi.forgelog.core.db.LoggedSetValueUpdate
+import dev.bishnoi.forgelog.core.db.Opt
 import dev.bishnoi.forgelog.core.domain.materializeActiveWorkout
 import dev.bishnoi.forgelog.core.model.ActiveWorkoutBody
 import dev.bishnoi.forgelog.core.model.AuthoredWorkoutReplica
@@ -265,5 +267,98 @@ class WorkoutReconciliationRepositoryTest {
         assertEquals(listOf("watch-unwritable" to "unwritable"), rejected())
         assertEquals(emptyList(), WorkoutReplicas.listAuthoredWorkoutReplicas(db))
         assertEquals(WorkoutReceipt("watch-unwritable", 1000, 1100), desired().watchReceipt)
+    }
+
+    private suspend fun rejectWritesOf(workoutId: String) = db.exec(
+        """
+        CREATE TRIGGER reject_watch_projection BEFORE INSERT ON workouts
+        WHEN NEW.id = '$workoutId'
+        BEGIN
+          SELECT RAISE(ABORT, 'simulated projection failure');
+        END;
+        """,
+    )
+
+    @Test
+    fun `a set-aside watch workout reaches history once it can be written`() = runBlocking {
+        rejectWritesOf("watch-late")
+        apply(finishedWatchWorkout("watch-late", 1000, 1100, "Late"), 1200)
+
+        assertEquals(0, WorkoutReconciliation.retryRejectedWatchWorkouts(db, 1300))
+        assertEquals(listOf("watch-late" to "unwritable"), rejected())
+
+        db.exec("DROP TRIGGER reject_watch_projection")
+        assertEquals(1, WorkoutReconciliation.retryRejectedWatchWorkouts(db, 1400))
+        assertEquals(emptyList(), rejected())
+        assertEquals("Late", WorkoutReplicas.getWorkoutDetailFromReplica(db, "watch-late")?.name)
+        assertEquals(1, count("SELECT COUNT(*) FROM workouts WHERE id = 'watch-late'"))
+    }
+
+    @Test
+    fun `recovering a set-aside finish ends the copy still active on the phone`() = runBlocking {
+        val workout = WorkoutReplicas.startActiveWorkoutReplica(db, name = "Both", nowMs = 1000)
+        WorkoutReplicas.recomputeActiveRecordOverlay(db, workout.id)
+        val active = single().replica
+        rejectWritesOf(workout.id)
+        val finished = active.copy(
+            changedAtMs = 1100,
+            state = WorkoutReplicaState.Finished(1100, materializeActiveWorkout(activeBody(active))),
+        )
+        apply(finished, 1200)
+        assertIs<WorkoutReplicaState.Active>(single().replica.state)
+        assertEquals(1, count("SELECT COUNT(*) FROM active_workout_overlay"))
+
+        db.exec("DROP TRIGGER reject_watch_projection")
+        WorkoutReconciliation.retryRejectedWatchWorkouts(db, 1300)
+
+        assertIs<WorkoutReplicaState.Finished>(single().replica.state)
+        assertEquals(0, count("SELECT COUNT(*) FROM active_workout_overlay"))
+        assertNull(desired().candidate)
+    }
+
+    @Test
+    fun `only failures of the storage itself count as temporary`() {
+        fun temporary(message: String) = WorkoutReconciliation.isTemporaryStorageFailure(IllegalStateException(message))
+
+        assertTrue(temporary("Error code: 5, message: database is locked"))
+        assertTrue(temporary("Error code: 13, message: database or disk is full"))
+        assertTrue(temporary("Error code: 778, message: disk I/O error")) // SQLITE_IOERR_WRITE
+        assertFalse(temporary("Error code: 19, message: constraint failed"))
+        assertFalse(temporary("Error code: 1811, message: trigger")) // SQLITE_CONSTRAINT_TRIGGER
+        assertFalse(temporary("Unknown exercise type"))
+    }
+
+    @Test
+    fun `completing a record set on the watch updates the phone's record events`() = runBlocking {
+        val exerciseId = Exercises.listExercises(db, ExerciseFilters()).first { it.exerciseType == "weight_reps" }.id
+        suspend fun startWithSet(weight: Double, at: Long): Pair<String, String> {
+            val workout = WorkoutReplicas.startActiveWorkoutReplica(db, name = "W$at", nowMs = at)
+            val exercise = WorkoutReplicas.addExerciseToActiveReplica(db, workout.id, exerciseId, at + 1)
+            val set = WorkoutReplicas.addSetToActiveReplica(db, exercise.id, nowMs = at + 2)
+            WorkoutReplicas.updateActiveSetValues(db, set.id, LoggedSetValueUpdate(weight = Opt.Of(weight), reps = Opt.Of(5)), at + 3)
+            return workout.id to set.id
+        }
+        val (baselineId, baselineSet) = startWithSet(100.0, 1000)
+        WorkoutReplicas.setActiveSetCompletion(db, baselineSet, true, 1010)
+        WorkoutReplicas.finishActiveWorkout(db, baselineId, 1020)
+        val (workoutId, setId) = startWithSet(110.0, 2000)
+        val phone = WorkoutReplicas.listAuthoredWorkoutReplicas(db).first { it.replica.workoutId == workoutId }.replica
+        val stamp = EntryVersion(2100, WorkoutWriter.WATCH)
+        val body = activeBody(phone)
+        val onWatch = body.copy(
+            exercises = body.exercises.map { exercise ->
+                exercise.copy(
+                    sets = exercise.sets.map {
+                        it.copy(version = stamp, value = it.value!!.copy(completed = true, completedAtMs = 2100))
+                    },
+                )
+            },
+        )
+
+        assertTrue(apply(phone.copy(changedAtMs = 2100, state = WorkoutReplicaState.Active(onWatch)), 2200))
+
+        val events = WorkoutReplicas.getActiveWorkoutRecordEvents(db, workoutId)
+        assertTrue(events.isNotEmpty())
+        assertEquals(setOf<String?>(setId), events.map { it.loggedSetId }.toSet())
     }
 }

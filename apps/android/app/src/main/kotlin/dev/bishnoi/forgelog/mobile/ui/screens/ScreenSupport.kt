@@ -121,10 +121,10 @@ internal class ScreenFormats(
     }
 }
 
-/** Run [block], swallowing everything except cancellation (RN's unhandled promise rejections). */
 /** Alert title shared by the screens that save through a view model. */
 internal const val SAVE_FAILED_TITLE = "Save failed"
 
+/** Run [block], swallowing everything except cancellation (RN's unhandled promise rejections). */
 internal inline fun ignoringFailure(block: () -> Unit) {
     try {
         block()
