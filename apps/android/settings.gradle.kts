@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "forgelog-android"
 include(":core")
+include(":app")
