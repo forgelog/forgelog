@@ -20,22 +20,17 @@ fun toIsoString(epochMs: Long): String = ISO_MILLIS.format(Instant.ofEpochMilli(
  */
 fun parseIsoMillis(text: String): Long? {
     val value = text.trim()
-    try {
-        return Instant.parse(value).toEpochMilli()
-    } catch (_: Exception) {
-    }
-    try {
-        return OffsetDateTime.parse(value).toInstant().toEpochMilli()
-    } catch (_: Exception) {
-    }
-    try {
-        return LocalDate.parse(value).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-    } catch (_: Exception) {
-    }
-    try {
-        val local = LocalDateTime.parse(value.replace(' ', 'T'))
-        return local.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-    } catch (_: Exception) {
-    }
-    return null
+    return attempt { Instant.parse(value).toEpochMilli() }
+        ?: attempt { OffsetDateTime.parse(value).toInstant().toEpochMilli() }
+        ?: attempt { LocalDate.parse(value).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }
+        ?: attempt {
+            LocalDateTime.parse(value.replace(' ', 'T')).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        }
 }
+
+private inline fun attempt(parse: () -> Long): Long? =
+    try {
+        parse()
+    } catch (_: Exception) {
+        null
+    }

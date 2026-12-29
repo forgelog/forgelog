@@ -108,6 +108,8 @@ abstract class ExerciseCatalogAssets : DefaultTask() {
 }
 
 val exerciseCatalogAssets = tasks.register<ExerciseCatalogAssets>("exerciseCatalogAssets") {
+    group = "forgelog"
+    description = "Copies the shared exercise catalog into the generated app assets."
     catalog.set(rootProject.layout.projectDirectory.file("../mobile/src/db/exercises.seed.json"))
 }
 
@@ -132,12 +134,13 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
-    // Desktop SQLite binaries, so screen tests use a real database without a device.
-    testRuntimeOnly(libs.androidx.sqlite.bundled.jvm)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.test.ext.junit)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)
+    // Desktop SQLite binaries, so screen tests use a real database without a device.
+    testRuntimeOnly(libs.androidx.sqlite.bundled.jvm)
+
     debugImplementation(platform(libs.androidx.compose.bom))
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }

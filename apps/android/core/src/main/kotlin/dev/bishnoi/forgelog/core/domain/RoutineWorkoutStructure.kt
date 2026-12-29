@@ -41,18 +41,15 @@ fun findRoutineStructureChanges(routine: RoutineDetail, workout: WorkoutDetail):
     val hasExerciseOrigins = workout.exercises.all { it.sourceRoutineExercise.hasKey() }
     val routineExercisesById = HashMap<String, RoutineExerciseDetail>()
     for (exercise in routine.exercises) routineExercisesById[exercise.id] = exercise
-    val sourcedExerciseIds = workout.exercises.flatMap { exercise ->
-        val id = exercise.sourceRoutineExercise.truthyId()
-        if (id != null && routineExercisesById.containsKey(id)) listOf(id) else emptyList()
+    val sourcedExerciseIds = workout.exercises.mapNotNull { exercise ->
+        exercise.sourceRoutineExercise.truthyId()?.takeIf { routineExercisesById.containsKey(it) }
     }
     val hasExplicitlyNewExercise =
         hasExerciseOrigins && workout.exercises.any { it.sourceRoutineExercise.isNull() }
     val hasReliableExerciseOrigins =
         hasExerciseOrigins &&
-            workout.exercises.all { exercise ->
-                val id = exercise.sourceRoutineExercise.truthyId()
-                id != null && routineExercisesById.containsKey(id)
-            } && sourcedExerciseIds.toSet().size == sourcedExerciseIds.size
+            sourcedExerciseIds.size == workout.exercises.size &&
+            sourcedExerciseIds.toSet().size == sourcedExerciseIds.size
     val exerciseMembershipChanged = hasExerciseMembershipChange(
         hasExplicitlyNewExercise = hasExplicitlyNewExercise,
         hasReliableExerciseOrigins = hasReliableExerciseOrigins,

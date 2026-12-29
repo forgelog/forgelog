@@ -464,7 +464,7 @@ class ActiveWorkoutViewModel(
 
     /** A failed write: tell the user and reload what is really stored (RN `reload()`). */
     private suspend fun rollback(message: String) {
-        alert("Save failed", message)
+        alert(SAVE_FAILED_TITLE, message)
         rollbackCount.incrementAndGet()
         reload(showLoading = true)
     }
@@ -479,7 +479,7 @@ class ActiveWorkoutViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                alert("Save failed", "Could not add exercise.")
+                alert(SAVE_FAILED_TITLE, "Could not add exercise.")
             }
             reload(showLoading = false)
         }
@@ -740,7 +740,7 @@ class ActiveWorkoutViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                alert("Save failed", "Could not discard workout.")
+                alert(SAVE_FAILED_TITLE, "Could not discard workout.")
             }
         }
     }

@@ -193,7 +193,7 @@ private fun FreestyleFinishContent(
         onPress = { onFinish(WorkoutFinishAction.FinishOnly) },
         variant = PillButtonVariant.Outlined,
         disabled = saving,
-        testTag = "finish-without-routine",
+        testTag = FINISH_WITHOUT_ROUTINE_TAG,
         modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
     )
 }
@@ -239,7 +239,7 @@ private fun ChangedRoutineFinishContent(
         onPress = { onFinish(WorkoutFinishAction.FinishOnly) },
         variant = PillButtonVariant.Outlined,
         disabled = saving,
-        testTag = "finish-without-routine",
+        testTag = FINISH_WITHOUT_ROUTINE_TAG,
         modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
     )
 }
@@ -251,7 +251,9 @@ private fun RoutineFinishContent(message: String, saving: Boolean, onFinish: (Wo
         label = if (saving) "Finishing..." else "Finish workout",
         onPress = { onFinish(WorkoutFinishAction.FinishOnly) },
         disabled = saving,
-        testTag = "finish-without-routine",
+        testTag = FINISH_WITHOUT_ROUTINE_TAG,
         modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
     )
 }
+
+private const val FINISH_WITHOUT_ROUTINE_TAG = "finish-without-routine"

@@ -172,10 +172,8 @@ class ActiveWorkoutUseCases(
                 }
                 WorkoutFinishAction.UpdateRoutine -> {
                     val sourceRoutineId = workout.routineId
-                    if (sourceRoutineId.isNullOrEmpty()) throw IllegalStateException("Workout has no source routine")
-                    if (workout.routineStructureVersion != 1) {
-                        throw IllegalStateException("Routine structure provenance unavailable")
-                    }
+                    check(!sourceRoutineId.isNullOrEmpty()) { "Workout has no source routine" }
+                    check(workout.routineStructureVersion == 1) { "Routine structure provenance unavailable" }
                     val routine = tx.routines.getDetail(sourceRoutineId)
                         ?: throw IllegalStateException("Source routine not found")
                     val saved = tx.routines.saveDraft(

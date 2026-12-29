@@ -53,6 +53,8 @@ data class RecordOverlayResult(
 )
 
 object WorkoutReplicas {
+    private const val SET_NOT_FOUND = "Set not found"
+
     private val PHONE_WRITER = WorkoutWriter.PHONE
     private val EMPTY_MAILBOX = WorkoutMailbox(protocolVersion = 1, candidate = null, watchReceipt = null)
     private val alertedSerializer = MapSerializer(String.serializer(), ListSerializer(String.serializer()))
@@ -248,9 +250,7 @@ object WorkoutReplicas {
 
     private fun requireActive(stored: AuthoredWorkoutReplica?, workoutId: String? = null): ActiveReplica {
         val state = stored?.replica?.state
-        if (state !is WorkoutReplicaState.Active || (workoutId != null && stored.replica.workoutId != workoutId)) {
-            throw IllegalStateException("Active workout not found")
-        }
+        check(state is WorkoutReplicaState.Active && (workoutId == null || stored.replica.workoutId == workoutId)) { "Active workout not found" }
         return ActiveReplica(stored.replica, state.workout)
     }
 
@@ -423,7 +423,7 @@ object WorkoutReplicas {
                     ),
                 )
             }
-            if (!found) throw IllegalArgumentException("Workout exercise not found")
+            require(found) { "Workout exercise not found" }
             body.copy(exercises = exercises)
         }
         return LoggedSet(
@@ -474,7 +474,7 @@ object WorkoutReplicas {
                 },
             )
         }
-        if (!found) throw IllegalArgumentException(notFound)
+        require(found) { notFound }
         return body.copy(exercises = exercises)
     }
 
@@ -485,7 +485,7 @@ object WorkoutReplicas {
         nowMs: Long? = null,
     ) {
         updateCurrentActive(db, nowMs ?: db.nowMs()) { body, stamp ->
-            mapLiveSet(body, setId, "Set not found", requireValue = true) { set ->
+            mapLiveSet(body, setId, SET_NOT_FOUND, requireValue = true) { set ->
                 set.copy(version = stamp, value = applyUpdate(set.value!!, fields))
             }
         }
@@ -493,7 +493,7 @@ object WorkoutReplicas {
 
     suspend fun setActiveSetCompletion(db: DatabaseExecutor, setId: String, completed: Boolean, nowMs: Long? = null) {
         updateCurrentActive(db, nowMs ?: db.nowMs()) { body, stamp ->
-            mapLiveSet(body, setId, "Set not found", requireValue = true) { set ->
+            mapLiveSet(body, setId, SET_NOT_FOUND, requireValue = true) { set ->
                 set.copy(
                     version = stamp,
                     value = set.value!!.copy(
@@ -507,7 +507,7 @@ object WorkoutReplicas {
 
     suspend fun deleteActiveSet(db: DatabaseExecutor, setId: String, nowMs: Long? = null) {
         updateCurrentActive(db, nowMs ?: db.nowMs()) { body, stamp ->
-            mapLiveSet(body, setId, "Set not found", requireValue = false) { set ->
+            mapLiveSet(body, setId, SET_NOT_FOUND, requireValue = false) { set ->
                 set.copy(version = stamp, deleted = true, position = null, value = null)
             }
         }
@@ -521,7 +521,7 @@ object WorkoutReplicas {
                 found = true
                 exercise.copy(version = stamp, deleted = true, position = null, value = null)
             }
-            if (!found) throw IllegalArgumentException("Workout exercise not found")
+            require(found) { "Workout exercise not found" }
             body.copy(exercises = exercises)
         }
     }
@@ -536,7 +536,7 @@ object WorkoutReplicas {
                 }
             val currentIndex = live.indexOfFirst { it.id == workoutExerciseId }
             val targetIndex = currentIndex + delta
-            if (currentIndex < 0) throw IllegalArgumentException("Workout exercise not found")
+            require(currentIndex >= 0) { "Workout exercise not found" }
             if (targetIndex < 0 || targetIndex >= live.size) return@updateCurrentActive body
             val reordered = live.toMutableList()
             val current = reordered.removeAt(currentIndex)
@@ -573,11 +573,9 @@ object WorkoutReplicas {
             "SELECT alerted_types_json, record_events_json FROM active_workout_overlay WHERE workout_id = ?",
             workoutId,
         ) { it.text(0) }
-        val alerted: LinkedHashMap<String, List<String>> = if (overlay != null) {
-            LinkedHashMap(WorkoutSyncJson.decodeFromString(alertedSerializer, overlay))
-        } else {
-            LinkedHashMap()
-        }
+        val alerted = LinkedHashMap<String, List<String>>(
+            overlay?.let { WorkoutSyncJson.decodeFromString(alertedSerializer, it) } ?: emptyMap(),
+        )
         val currentEvents = ArrayList<PersonalRecordEvent>()
         val improvedByType = LinkedHashMap<String, PersonalRecord>()
         val startedAt = toIsoString(stored.replica.startedAtMs)
@@ -642,7 +640,7 @@ object WorkoutReplicas {
 
         val newEvents = if (newlyCompletedSetId != null) {
             currentEvents.filter { event ->
-                if (event.loggedSetId != newlyCompletedSetId) false else event.recordType.wire !in (alerted[event.workoutExerciseId] ?: emptyList())
+                event.loggedSetId == newlyCompletedSetId && event.recordType.wire !in (alerted[event.workoutExerciseId] ?: emptyList())
             }
         } else {
             emptyList()

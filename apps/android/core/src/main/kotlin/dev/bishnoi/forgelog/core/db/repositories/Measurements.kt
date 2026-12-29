@@ -65,22 +65,18 @@ object Measurements {
 
         val seenTypes = HashSet<String>()
         for (value in input.values) {
-            if (!value.canonicalValue.isFinite() || value.canonicalValue < 0) {
-                throw IllegalArgumentException("Measurement values must be zero or greater.")
-            }
+            require(value.canonicalValue.isFinite() && value.canonicalValue >= 0) { "Measurement values must be zero or greater." }
             if (value.measurementTypeId == "bodyweight") {
                 val result = validateNumber(
                     value.canonicalValue,
                     ValidateNumberOptions(BODYWEIGHT_MIN_KG, BODYWEIGHT_MAX_KG, "Bodyweight"),
                 )
-                if (result.error != null) throw IllegalArgumentException(result.error)
+                result.error?.let { throw IllegalArgumentException(it) }
             }
-            if (!seenTypes.add(value.measurementTypeId)) {
-                throw IllegalArgumentException("Each measurement type can only be recorded once.")
-            }
+            require(seenTypes.add(value.measurementTypeId)) { "Each measurement type can only be recorded once." }
 
             val type = db.first("SELECT id FROM measurement_types WHERE id = ?", value.measurementTypeId) { it.text(0) }
-            if (type == null) throw IllegalArgumentException("Measurement type not found.")
+            requireNotNull(type) { "Measurement type not found." }
 
             db.run(
                 """INSERT INTO measurements
@@ -119,12 +115,12 @@ object Measurements {
     private val DATE_SHAPE = Regex("^\\d{4}-\\d{2}-\\d{2}$")
 
     private fun validateMeasuredAt(measuredAt: String, db: DatabaseExecutor) {
-        if (!DATE_SHAPE.matches(measuredAt)) throw IllegalArgumentException("Measurement date is invalid.")
+        require(DATE_SHAPE.matches(measuredAt)) { "Measurement date is invalid." }
         val year = measuredAt.substring(0, 4).toInt()
         val month = measuredAt.substring(5, 7).toInt()
         val day = measuredAt.substring(8, 10).toInt()
         // JS `new Date(year, ...)` maps years 0..99 to 1900..1999, so those never round-trip.
-        if (year < 100) throw IllegalArgumentException("Measurement date is invalid.")
+        require(year >= 100) { "Measurement date is invalid." }
         try {
             LocalDate.of(year, month, day)
         } catch (_: DateTimeException) {
@@ -132,6 +128,6 @@ object Measurements {
         }
         val today = db.clock.instant().atZone(ZoneId.systemDefault()).toLocalDate()
         val todayKey = "%04d-%02d-%02d".format(java.util.Locale.ROOT, today.year, today.monthValue, today.dayOfMonth)
-        if (measuredAt > todayKey) throw IllegalArgumentException("Measurement date cannot be in the future.")
+        require(measuredAt <= todayKey) { "Measurement date cannot be in the future." }
     }
 }

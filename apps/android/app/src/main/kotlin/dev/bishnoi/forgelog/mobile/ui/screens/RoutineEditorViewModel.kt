@@ -208,7 +208,7 @@ class RoutineEditorViewModel(
         try {
             val exercise = services.store().exercises.get(exerciseId)
             if (exercise == null) {
-                alert = ForgeAlertState("Save failed", "Could not add exercise.")
+                alert = ForgeAlertState(SAVE_FAILED_TITLE, "Could not add exercise.")
                 return
             }
             val current = draft
@@ -219,7 +219,7 @@ class RoutineEditorViewModel(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            alert = ForgeAlertState("Save failed", "Could not add exercise.")
+            alert = ForgeAlertState(SAVE_FAILED_TITLE, "Could not add exercise.")
         }
     }
 
@@ -266,7 +266,7 @@ class RoutineEditorViewModel(
             submitting = false
             alert = when {
                 result.errors.name != null -> ForgeAlertState("Name required", "Give this routine a name before saving.")
-                result.errors.notes != null -> ForgeAlertState("Save failed", "Fix the highlighted fields before saving.")
+                result.errors.notes != null -> ForgeAlertState(SAVE_FAILED_TITLE, "Fix the highlighted fields before saving.")
                 result.errors.exercises != null -> ForgeAlertState("No exercises", "Add at least one exercise before saving.")
                 else -> alert
             }
@@ -283,7 +283,7 @@ class RoutineEditorViewModel(
                 throw e
             } catch (e: Exception) {
                 submitting = false
-                alert = ForgeAlertState("Save failed", "Could not save routine.")
+                alert = ForgeAlertState(SAVE_FAILED_TITLE, "Could not save routine.")
             }
         }
     }

@@ -127,7 +127,7 @@ object Routines {
             name,
             ValidateTextOptions(maxLength = NAME_MAX_LENGTH, fieldLabel = "Routine name", required = true),
         )
-        if (error != null) throw IllegalArgumentException(error)
+        error?.let { throw IllegalArgumentException(it) }
         return value
     }
 
@@ -137,7 +137,7 @@ object Routines {
             notes,
             ValidateTextOptions(maxLength = NOTES_MAX_LENGTH, fieldLabel = "Notes", multiline = true),
         )
-        if (error != null) throw IllegalArgumentException(error)
+        error?.let { throw IllegalArgumentException(it) }
         return value.ifEmpty { null }
     }
 
@@ -148,9 +148,7 @@ object Routines {
     suspend fun saveRoutineDraft(db: DatabaseExecutor, input: SaveRoutineDraftInput): RoutineDetail {
         val validName = validateRoutineName(input.name)
         val validNotes = validateRoutineNotes(input.notes)
-        if (input.exercises.isEmpty()) {
-            throw IllegalArgumentException("Add at least one exercise before saving.")
-        }
+        require(input.exercises.isNotEmpty()) { "Add at least one exercise before saving." }
         val routineId = input.routineId ?: db.newId()
 
         if (!input.routineId.isNullOrEmpty()) {

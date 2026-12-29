@@ -30,7 +30,7 @@ object Profiles {
             input.name,
             ValidateTextOptions(maxLength = NAME_MAX_LENGTH, required = true, fieldLabel = "Name"),
         )
-        if (name.error != null) throw IllegalArgumentException(name.error)
+        name.error?.let { throw IllegalArgumentException(it) }
 
         val bodyweightValue: Double?
         if (input.bodyweightKg == null) {
@@ -40,7 +40,7 @@ object Profiles {
                 input.bodyweightKg,
                 ValidateNumberOptions(BODYWEIGHT_MIN_KG, BODYWEIGHT_MAX_KG, "Bodyweight"),
             )
-            if (bodyweight.error != null) throw IllegalArgumentException(bodyweight.error)
+            bodyweight.error?.let { throw IllegalArgumentException(it) }
             bodyweightValue = bodyweight.value
         }
 
@@ -79,7 +79,7 @@ object Profiles {
                 name.value,
                 ValidateTextOptions(maxLength = NAME_MAX_LENGTH, fieldLabel = "Name"),
             )
-            if (error != null) throw IllegalArgumentException(error)
+            error?.let { throw IllegalArgumentException(it) }
             sets.add("name = ?")
             args.add(value)
         }
@@ -93,7 +93,7 @@ object Profiles {
         val birthDate = patch.birthDate
         if (birthDate is Opt.Of) {
             val (value, error) = validateBirthDateIso(birthDate.value)
-            if (error != null) throw IllegalArgumentException(error)
+            error?.let { throw IllegalArgumentException(it) }
             sets.add("birth_date = ?")
             args.add(value)
         }
@@ -104,7 +104,7 @@ object Profiles {
                 heightCm.value,
                 ValidateNumberOptions(HEIGHT_MIN_CM, HEIGHT_MAX_CM, "Height"),
             )
-            if (error != null) throw IllegalArgumentException(error)
+            error?.let { throw IllegalArgumentException(it) }
             sets.add("height_cm = ?")
             args.add(value)
         }
@@ -116,7 +116,7 @@ object Profiles {
 
     suspend fun setProfileName(db: DatabaseExecutor, name: String) {
         val (value, error) = validateText(name, ValidateTextOptions(maxLength = NAME_MAX_LENGTH, fieldLabel = "Name"))
-        if (error != null) throw IllegalArgumentException(error)
+        error?.let { throw IllegalArgumentException(it) }
         db.run("UPDATE profile SET name = ? WHERE id = 0", value)
     }
 

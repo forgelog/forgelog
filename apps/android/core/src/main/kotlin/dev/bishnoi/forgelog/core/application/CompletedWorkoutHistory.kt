@@ -6,7 +6,7 @@ import dev.bishnoi.forgelog.core.model.WorkoutDetail
 /** Completed History rename/delete. They preserve local user choices across terminal mailbox replay. */
 class CompletedWorkoutHistoryUseCases(private val store: MobileStore) {
     private fun requireCompleted(workout: WorkoutDetail?): WorkoutDetail {
-        if (workout == null || workout.endedAt.isNullOrEmpty()) throw IllegalStateException("Completed workout not found")
+        check(workout != null && !workout.endedAt.isNullOrEmpty()) { "Completed workout not found" }
         return workout
     }
 

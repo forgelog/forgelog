@@ -83,6 +83,7 @@ class ExerciseLibraryViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
+                // The equipment filter is optional; the list still works without it.
             }
         }
         scheduleQuery()

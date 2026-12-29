@@ -1,6 +1,7 @@
 package dev.bishnoi.forgelog.core.db
 
 import dev.bishnoi.forgelog.core.domain.requireExerciseType
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.Reader
@@ -22,7 +23,7 @@ data class RawSeedExercise(
     val secondaryMuscles: List<String>? = null,
     val instructions: List<String>? = null,
     val images: List<String>? = null,
-    val exercise_type: String,
+    @SerialName("exercise_type") val exerciseType: String,
 )
 
 /** The values written to the `exercises` table for one seed entry. */
@@ -44,7 +45,7 @@ fun toExerciseRow(raw: RawSeedExercise): SeedExerciseRow = SeedExerciseRow(
     name = raw.name,
     muscleGroup = raw.primaryMuscles.firstOrNull(),
     equipment = raw.equipment ?: "other",
-    exerciseType = requireExerciseType(raw.exercise_type).wire,
+    exerciseType = requireExerciseType(raw.exerciseType).wire,
     isCustom = 0,
     instructions = encodeStringList(raw.instructions ?: emptyList()),
     images = encodeStringList(raw.images ?: emptyList()),

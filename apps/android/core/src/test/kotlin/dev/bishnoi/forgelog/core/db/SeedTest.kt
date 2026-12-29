@@ -19,7 +19,7 @@ class SeedTest {
         secondaryMuscles = listOf("calves"),
         instructions = listOf("Lie down.", "Sit up."),
         images = listOf("https://example.com/0.jpg", "https://example.com/1.jpg"),
-        exercise_type = "reps_only",
+        exerciseType = "reps_only",
     )
 
     private fun strings(json: String) = Json.parseToJsonElement(json).jsonArray.map { it.jsonPrimitive.content }

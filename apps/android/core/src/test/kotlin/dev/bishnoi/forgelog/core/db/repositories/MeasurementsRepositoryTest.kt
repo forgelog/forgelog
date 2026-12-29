@@ -27,8 +27,6 @@ class MeasurementsRepositoryTest {
            VALUES ('legacy-invalid-bodyweight', 'bodyweight', 9999, '2026-07-18', NULL)""",
     )
 
-    private fun failure(block: suspend () -> Unit): String = runBlocking { assertFailsWith<IllegalArgumentException> { block() }.message!! }
-
     @Test
     fun `lists all types with their latest recorded values`() = runBlocking {
         store.measurements.record(input("2026-07-17", "bodyweight" to 80.5))

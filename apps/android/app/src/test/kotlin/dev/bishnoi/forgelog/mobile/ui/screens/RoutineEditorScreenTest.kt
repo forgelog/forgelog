@@ -100,13 +100,6 @@ class RoutineEditorScreenTest {
         rule.waitForIdle()
     }
 
-    private fun typeNumber(tag: String, text: String) {
-        rule.byTag(tag).performClick()
-        rule.waitForIdle()
-        rule.byTag(tag).performTextReplacement(text)
-        rule.waitForIdle()
-    }
-
     private fun blurFocus() {
         rule.runOnIdle { focusManager!!.clearFocus() }
         rule.waitForIdle()
@@ -443,7 +436,7 @@ class RoutineEditorScreenTest {
     fun `a save failure keeps the draft and reports it`() {
         var failing = false
         val routine = seedPushDay()
-        showEdit(routine.id, AppServices { if (failing) throw IllegalStateException("disk full"); db.store })
+        showEdit(routine.id, AppServices { check(!failing) { "disk full" }; db.store })
 
         replaceText("routine-name-input", "Updated")
         failing = true
