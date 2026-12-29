@@ -40,19 +40,19 @@ class ActiveWorkoutScreenFlowsTest : ActiveWorkoutScreenTestBase() {
     }
 
     @Test
-    fun `navigates home when a peer mailbox makes the workout terminal`() {
+    fun `navigates home when a watch update makes the workout terminal`() {
         val workout = fixtures.start("Finished on Watch")
         show(workout.id)
         rule.waitForText("Finished on Watch")
 
         fixtures.finish(workout.id)
-        app.services.mailboxSignal.notifyApplied()
+        app.services.syncSignal.notifyApplied()
 
         rule.waitFor { backs == 1 }
     }
 
     @Test
-    fun `does not pop a child screen when a peer mailbox makes the workout terminal`() {
+    fun `does not pop a child screen when a watch update makes the workout terminal`() {
         val workout = fixtures.start("Finished while picking")
         show(workout.id)
         rule.waitForText("Finished while picking")
@@ -61,7 +61,7 @@ class ActiveWorkoutScreenFlowsTest : ActiveWorkoutScreenTestBase() {
         rule.waitForIdle()
 
         fixtures.finish(workout.id)
-        app.services.mailboxSignal.notifyApplied()
+        app.services.syncSignal.notifyApplied()
         onWorker { kotlinx.coroutines.delay(300) }
         rule.waitForIdle()
         assertEquals(0, backs)
@@ -285,7 +285,7 @@ class ActiveWorkoutScreenFlowsTest : ActiveWorkoutScreenTestBase() {
         val workout = fixtures.start(routineId = routine.id)
         val exercise = fixtures.detail(workout.id)!!.exercises[0]
         fixtures.complete(exercise.sets[0].id)
-        onWorker { app.store.runInTransaction { it.workoutReplicas.addSet(exercise.id, SetType.WARMUP) } }
+        onWorker { app.store.runInTransaction { it.activeWorkouts.addSet(exercise.id, SetType.WARMUP) } }
         show(workout.id)
 
         rule.waitForText("Finish")
@@ -398,7 +398,7 @@ class ActiveWorkoutScreenFlowsTest : ActiveWorkoutScreenTestBase() {
         rule.waitForTag("workout-set-0-3-reps")
         holding.set(true)
         repeat(4) { rule.byTag("workout-set-0-$it-reps").performTextReplacement("${it + 5}") }
-        services.mailboxSignal.notifyApplied()
+        services.syncSignal.notifyApplied()
         rule.waitForIdle()
         onWorker { kotlinx.coroutines.delay(300) } // time for a reload that does not wait for the saves
         rule.waitForIdle()

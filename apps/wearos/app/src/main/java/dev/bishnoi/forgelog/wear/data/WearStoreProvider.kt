@@ -57,7 +57,7 @@ class WearStoreProvider private constructor(context: Context) {
     val workouts = WorkoutRepository(workoutStore, references, onChanged = engine::onLocalChange)
     private val referenceSync = ReferenceSync(references, client, log)
     val phoneItems = PhoneItemHandler(engine, referenceSync, localNodeId = { client.localNodeId() }, log = log)
-    val syncRequester = SyncRequester(client, references, log = log)
+    val syncRequester = SyncRequester(client, references, refreshWorkouts = engine::refresh, log = log)
 
     init {
         engine.start()

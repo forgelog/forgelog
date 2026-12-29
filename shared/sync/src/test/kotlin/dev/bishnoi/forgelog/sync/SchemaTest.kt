@@ -14,7 +14,7 @@ import kotlin.test.assertTrue
 
 class SchemaTest {
     private val mapper = ObjectMapper()
-    private val schemaRoot: JsonNode = mapper.readTree(resourceText("sync-v3.schema.json"))
+    private val schemaRoot: JsonNode = mapper.readTree(resourceText("sync.schema.json"))
     private val factory = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V7)
 
     /** A schema that validates against one named definition of the shared schema file. */

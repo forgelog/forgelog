@@ -52,7 +52,7 @@ class MobileStoreTest {
             ),
         )
 
-        val workout = store.runInTransaction { it.workoutReplicas.start(routineId = routine.id) }
+        val workout = store.runInTransaction { it.activeWorkouts.start(routineId = routine.id) }
         val detail = assertNotNull(store.workouts.getDetail(workout.id))
         assertEquals(workout.id, detail.id)
         assertEquals(listOf(bench.id), detail.exercises.map { it.exerciseId })

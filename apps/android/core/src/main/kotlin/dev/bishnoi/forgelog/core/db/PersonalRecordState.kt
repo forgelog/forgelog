@@ -109,19 +109,6 @@ object PersonalRecordState {
         return ReplacedRecordState(currentRecords, events)
     }
 
-    suspend fun backfillPersonalRecordState(db: DatabaseExecutor) {
-        val exerciseIds = db.all(
-            """SELECT DISTINCT we.exercise_id
-                 FROM workout_exercises we
-                 JOIN logged_sets ls ON ls.workout_exercise_id = we.id
-                WHERE ls.completed = 1""",
-        ) { it.text(0) }
-
-        for (exerciseId in exerciseIds) {
-            replaceRecordStateForExerciseInDb(db, exerciseId)
-        }
-    }
-
     private fun groupRows(rows: List<RecordSourceRow>): List<ExerciseOccurrence> {
         val occurrences = LinkedHashMap<String, ExerciseOccurrence>()
         val setsByOccurrence = HashMap<String, MutableList<RecordSet>>()

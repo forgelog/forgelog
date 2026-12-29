@@ -70,7 +70,7 @@ internal fun failingServices(): AppServices = AppServices { error("database unav
 internal class FinishedWorkout(val id: String, val exerciseId: String, val setId: String)
 
 /**
- * A completed workout with one bench-press set, written through the same replica path the app
+ * A completed workout with one bench-press set, written through the same path the app
  * uses, with explicit timestamps (the RN fixture used `setWorkoutTimestamps`).
  */
 internal suspend fun MobileStore.finishedBenchWorkout(
@@ -84,16 +84,16 @@ internal suspend fun MobileStore.finishedBenchWorkout(
         .first { it.name == "Barbell Bench Press - Medium Grip" }
     val startMs = startedAt.toEpochMilli()
     return runInTransaction { tx ->
-        val workout = tx.workoutReplicas.start(name = name, nowMs = startMs)
-        val exercise = tx.workoutReplicas.addExercise(workout.id, bench.id, startMs + 1)
-        val set = tx.workoutReplicas.addSet(exercise.id, SetType.NORMAL, startMs + 2)
-        tx.workoutReplicas.updateSetValues(
+        val workout = tx.activeWorkouts.start(name = name, nowMs = startMs)
+        val exercise = tx.activeWorkouts.addExercise(workout.id, bench.id, startMs + 1)
+        val set = tx.activeWorkouts.addSet(exercise.id, SetType.NORMAL, startMs + 2)
+        tx.activeWorkouts.updateSetValues(
             set.id,
             LoggedSetValueUpdate(weight = Opt.Of(weight), reps = Opt.Of(reps)),
             startMs + 3,
         )
-        tx.workoutReplicas.setSetCompletion(set.id, true, startMs + 4)
-        tx.workoutReplicas.finish(workout.id, endedAt.toEpochMilli())
+        tx.activeWorkouts.setSetCompletion(set.id, true, startMs + 4)
+        tx.activeWorkouts.finish(workout.id, endedAt.toEpochMilli())
         tx.records.replaceCurrentForExercise(bench.id)
         FinishedWorkout(workout.id, bench.id, set.id)
     }

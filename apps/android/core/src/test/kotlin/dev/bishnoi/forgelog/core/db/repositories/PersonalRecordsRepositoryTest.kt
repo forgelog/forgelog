@@ -142,22 +142,6 @@ class PersonalRecordsRepositoryTest {
     }
 
     @Test
-    fun `personal record backfill rebuilds current records and historical events`() = runBlocking {
-        val s = baselineAndImprove(withRamp = false)
-        rule.db.run("DELETE FROM personal_records WHERE exercise_id = ?", s.benchId)
-        rule.db.run("DELETE FROM personal_record_events WHERE exercise_id = ?", s.benchId)
-
-        PersonalRecordState.backfillPersonalRecordState(rule.db)
-
-        val current = records.getForExercise(s.benchId)
-        assertTrue(current.has(RecordType.MAX_WEIGHT, 110.0, s.topId))
-        assertTrue(current.has(RecordType.MAX_VOLUME, 550.0, s.topId))
-        val events = records.getEventsForExercise(s.benchId)
-        assertTrue(events.any { it.recordType == RecordType.MAX_WEIGHT && it.value == 110.0 && it.loggedSetId == s.topId })
-        assertTrue(events.any { it.recordType == RecordType.MAX_VOLUME && it.value == 550.0 && it.loggedSetId == s.topId })
-    }
-
-    @Test
     fun `record state removes or moves events after completed set edits`() = runBlocking {
         val s = baselineAndImprove(withRamp = false)
 

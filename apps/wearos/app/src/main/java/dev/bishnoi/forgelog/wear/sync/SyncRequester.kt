@@ -14,9 +14,12 @@ class SyncRequester(
     private val client: DataLayerClient,
     private val references: ReferenceRepository,
     private val timeoutMs: Long = SYNC_TIMEOUT_MS,
+    /** Retries workouts that could not be sent or saved earlier. */
+    private val refreshWorkouts: () -> Unit = {},
     private val log: (String, Throwable?) -> Unit = { _, _ -> },
 ) {
     suspend fun requestSync(): Boolean {
+        refreshWorkouts()
         val before = references.state.first().list?.publishedAtMs ?: -1L
         return try {
             withTimeoutOrNull(timeoutMs) {

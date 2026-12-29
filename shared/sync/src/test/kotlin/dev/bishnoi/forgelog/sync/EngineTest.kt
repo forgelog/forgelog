@@ -224,6 +224,21 @@ class EngineTest {
         assertEquals(emptyMap(), (decodeAcks(air(watch).acks.getValue(WATCH)) as DecodeResult.Ok).value.revisions)
     }
 
+    // A background wake-up delivers one event to a new process that never refreshed.
+    @Test
+    fun anAckDeliveredToAFreshProcessWithdrawsTheClosedItem() = runTest {
+        val air = Air()
+        val phoneStore = FakeStore(PHONE)
+        val before = Device(PHONE, air, backgroundScope, store = phoneStore)
+        phoneStore.put(sampleWorkout(writer = PHONE).finish(3_000, PHONE))
+        before.engine.refreshNow()
+        assertEquals(setOf("w1"), air.workouts.getValue(PHONE).keys)
+
+        val woken = Device(PHONE, air, backgroundScope, store = phoneStore)
+        assertTrue(woken.engine.handlePeerAcks(encodeAcks(Acks(mapOf("w1" to 3_000)))))
+        assertEquals(emptySet(), air.workouts.getValue(PHONE).keys)
+    }
+
     // (j) a stale active copy arriving after close and ack does not reopen the workout
     @Test
     fun aStaleActiveCopyDoesNotReopenAClosedWorkout() = runTest {

@@ -25,19 +25,15 @@ import kotlin.coroutines.CoroutineContext
 /**
  * How a database is opened.
  *
- * The RN app (expo-sqlite) never set a journal mode or busy timeout, so its file is in the
- * default `delete` journal mode. WAL is safe for such a file (SQLite converts it on first open,
- * the format stays readable by every SQLite 3.7+, including expo's) and avoids a journal
- * create/delete per commit. Pass `journalMode = null` to leave the file's mode untouched.
+ * WAL avoids a journal create/delete per commit. Pass `journalMode = null` to leave the file's
+ * mode untouched.
  */
 data class DatabaseConfig(
-    /** Highest migration to apply. Only tests use anything but [LATEST_SCHEMA_VERSION]. */
-    val migrateTo: Int = LATEST_SCHEMA_VERSION,
     val seedExercises: ExerciseSeedProvider? = null,
     val clock: Clock = Clock.systemUTC(),
     val idGenerator: IdGenerator = DefaultIdGenerator,
     val journalMode: String? = "WAL",
-    /** `FULL` keeps the durability of the RN app (SQLite default): a commit survives power loss. */
+    /** `FULL` (the SQLite default): a commit survives power loss. */
     val synchronous: String? = "FULL",
     val busyTimeoutMs: Int = 5_000,
 )
@@ -204,7 +200,7 @@ class ForgeDatabase private constructor(
 
         /**
          * Opens (creating if needed) the database at [path], applies connection settings, runs the
-         * migrations up to `config.migrateTo`, and seeds the exercise catalog when needed.
+         * pending migrations, and seeds the exercise catalog when needed.
          */
         suspend fun open(path: String, config: DatabaseConfig = DatabaseConfig()): ForgeDatabase {
             val threadPool = Executors.newSingleThreadExecutor { runnable ->
@@ -219,7 +215,7 @@ class ForgeDatabase private constructor(
             val database = ForgeDatabase(connection, threadPool, config)
             try {
                 database.configureConnection()
-                Migrations.runMigrations(database, config.migrateTo)
+                Migrations.runMigrations(database)
                 config.seedExercises?.let { Seed.seedExercises(database, it) }
             } catch (error: Throwable) {
                 database.close()

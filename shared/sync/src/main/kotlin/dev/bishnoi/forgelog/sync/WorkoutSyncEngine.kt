@@ -118,7 +118,10 @@ class WorkoutSyncEngine(
                 // The first branch wins when both are ready: apply peer data before publishing.
                 select<Unit> {
                     inbox.onReceive { execute(it) }
-                    localChanged.onReceive { reconcile() }
+                    localChanged.onReceive {
+                        readPeerOnce()
+                        reconcile()
+                    }
                 }
             }
         } finally {
@@ -129,6 +132,7 @@ class WorkoutSyncEngine(
 
     private suspend fun execute(command: Command) {
         val ok = try {
+            if (command !is Refresh) readPeerOnce()
             when (command) {
                 is PeerWorkout -> applyPeerWorkout(command.payload)
                 is PeerAcks -> applyPeerAcks(command.payload)
@@ -161,6 +165,12 @@ class WorkoutSyncEngine(
     private fun contact() {
         val now = clock()
         mutableStatus.update { it.copy(lastPeerContactMs = now) }
+    }
+
+    // A process may be started just to deliver one event. Without knowing what both devices have
+    // published it could neither withdraw a closed workout nor drop an old acknowledgement.
+    private suspend fun readPeerOnce() {
+        if (peerItems == null || ownItems == null) readPeer()
     }
 
     private suspend fun readPeer(): Boolean {

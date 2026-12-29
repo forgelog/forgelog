@@ -357,16 +357,16 @@ class ActiveWorkoutViewModel(
     /** For the exercise count the list last scrolled for (survives leaving and re-entering the screen). */
     var lastExerciseCount: Int? = null
 
-    private val unsubscribeMailbox: () -> Unit
+    private val unsubscribeSync: () -> Unit
 
     init {
-        unsubscribeMailbox = services.mailboxSignal.subscribeApplied {
+        unsubscribeSync = services.syncSignal.subscribeApplied {
             viewModelScope.launch { onMailboxApplied() }
         }
     }
 
     override fun onCleared() {
-        unsubscribeMailbox()
+        unsubscribeSync()
         queue.close()
     }
 

@@ -3,7 +3,7 @@ package dev.bishnoi.forgelog.core.db
 import org.junit.Test
 import kotlin.test.assertEquals
 
-/** Kotlin-only: the statement splitter replaces expo-sqlite's multi-statement execAsync. */
+/** The statement splitter: the SQLite driver prepares one statement at a time. */
 class SqlScriptTest {
     @Test
     fun `splits simple statements and ignores empty ones`() {

@@ -1,16 +1,21 @@
 package dev.bishnoi.forgelog.mobile.sync
 
-import dev.bishnoi.forgelog.core.db.OnboardingProfile
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.bishnoi.forgelog.core.db.OnboardingProfile
+import dev.bishnoi.forgelog.sync.DecodeResult
+import dev.bishnoi.forgelog.sync.SyncPaths
+import dev.bishnoi.forgelog.sync.Writer
+import dev.bishnoi.forgelog.sync.decodeAcks
+import dev.bishnoi.forgelog.sync.encodeWorkout
 import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -20,110 +25,89 @@ import org.robolectric.annotation.Config
 class AppContainerWearSyncTest {
     private val app get() = ApplicationProvider.getApplicationContext<Application>() as SyncTestApplication
     private val container get() = app.container
-    private val transport get() = app.transport
+    private val layer get() = app.layer
 
-    private fun <T> awaitBackground(block: suspend () -> T): T = runBlocking { withTimeout(30.seconds) { block() } }
+    private fun awaitLayer(condition: () -> Boolean) = runBlocking {
+        withTimeout(30.seconds) { while (!condition()) layer.changes.receive() }
+    }
+
+    private fun injectWatchWorkout(id: String) {
+        val exercise = runBlocking { container.services.store().exercises.list().first() }
+        layer.inject(WATCH_NODE, "/forgelog/v3/workout/watch/$id", encodeWorkout(watchWorkout(id, exercise.id, exercise.exerciseType)))
+    }
+
+    private fun acknowledged() = layer.json(SyncPaths.acks(Writer.PHONE))?.let { (decodeAcks(it) as DecodeResult.Ok).value.revisions.keys }
 
     @Test
-    fun `the first start publishes the snapshot and refreshes from the watch exactly once`() {
+    fun `the first start publishes the reference data and reads the watch's workouts`() {
+        injectWatchWorkout("w1")
+
         container.onUiStarted()
 
-        awaitBackground { transport.snapshotPublished.receive() }
-        awaitBackground { transport.mailboxPublished.receive() }
-
-        assertEquals(1, transport.snapshots)
-        assertEquals(1, transport.peerReads)
+        awaitLayer { layer.entry(SyncPaths.ROUTINES) != null && layer.entry(SyncPaths.PROFILE) != null && acknowledged() == setOf("w1") }
+        assertEquals("Push Day", runBlocking { container.services.store().workouts.getActive()?.name })
     }
 
     @Test
-    fun `each later start refreshes the mailbox and does not republish the snapshot`() {
+    fun `later starts read the watch again and do not rewrite unchanged reference data`() {
         container.onUiStarted()
-        awaitBackground { transport.snapshotPublished.receive() }
-        awaitBackground { transport.mailboxPublished.receive() }
+        awaitLayer { layer.entry(SyncPaths.PROFILE) != null && acknowledged() != null }
+        val routines = layer.entry(SyncPaths.ROUTINES)!!.data.toList()
 
-        container.onUiStarted()
-        awaitBackground { transport.mailboxPublished.receive() }
-        container.onUiStarted()
-        awaitBackground { transport.mailboxPublished.receive() }
-
-        assertEquals(3, transport.peerReads)
-        assertEquals(1, transport.snapshots)
-    }
-
-    @Test
-    fun `starting only schedules work so the first frame and first read are never delayed`() {
-        transport.peerGate = CompletableDeferred() // the watch is "slow": never answers
-
-        container.onUiStarted()
+        injectWatchWorkout("w2")
         container.onUiStarted()
 
-        // Both calls returned although the Data Layer is stuck, and the database is readable.
-        assertNotNull(awaitBackground { container.services.store() })
-        transport.peerGate!!.complete(Unit)
+        awaitLayer { acknowledged() == setOf("w2") }
+        assertEquals(routines, layer.entry(SyncPaths.ROUTINES)!!.data.toList())
     }
 
     @Test
     fun `local changes publish through the same signal the screens use`() {
         container.onUiStarted()
-        awaitBackground { transport.mailboxPublished.receive() }
+        val id = runBlocking { container.services.activeWorkout().startOrResumeWorkout().workout.id }
 
-        container.services.mailboxSignal.signalPublisher()
-
-        awaitBackground { transport.mailboxPublished.receive() }
-        assertEquals(2, transport.mailboxes.size)
+        awaitLayer { layer.entry(SyncPaths.workout(Writer.PHONE, id)) != null }
     }
 
     @Test
-    fun `saving data the watch uses republishes the snapshot`() {
+    fun `starting only schedules work so the first frame is never delayed`() {
+        layer.failure = offline()
+
         container.onUiStarted()
-        awaitBackground { transport.snapshotPublished.receive() }
+        container.onUiStarted()
+
+        assertNotNull(runBlocking { container.services.store() })
+    }
+
+    @Test
+    fun `saving data the watch uses republishes the profile`() {
+        container.onUiStarted()
+        awaitLayer { layer.entry(SyncPaths.PROFILE) != null }
+        val before = layer.entry(SyncPaths.PROFILE)!!.data.toList()
 
         // The change listener may still be attaching, so keep writing until one is noticed.
-        awaitBackground {
-            container.services.profile().completeOnboarding(OnboardingProfile(name = "Before", bodyweightKg = null))
-            var edit = 0
-            while (transport.snapshotPublished.tryReceive().isFailure) {
-                container.services.store().profile.setName("Edit ${edit++}")
-                delay(1500)
+        runBlocking {
+            withTimeout(60.seconds) {
+                container.services.profile().completeOnboarding(OnboardingProfile(name = "Before", bodyweightKg = null))
+                var edit = 0
+                while (layer.entry(SyncPaths.PROFILE)!!.data.toList() == before) {
+                    container.services.store().profile.setName("Edit ${edit++}")
+                    delay(1500)
+                }
             }
         }
+        assertTrue(layer.entry(SyncPaths.PROFILE)!!.data.toList() != before)
     }
 
     @Test
     fun `a phone without a reachable watch works normally`() {
-        transport.failing = true
+        layer.failure = offline()
 
         container.onUiStarted()
-        container.onUiStarted()
-        container.services.mailboxSignal.signalPublisher()
+        container.services.syncSignal.signalPublisher()
 
-        assertNotNull(awaitBackground { container.services.store().profile.get() })
+        assertNotNull(runBlocking { container.services.store().profile.get() })
     }
 }
 
-/** The activity hooks: first start sets sync up, returning to the foreground refreshes. */
-@RunWith(AndroidJUnit4::class)
-@Config(application = SyncTestApplication::class)
-class MainActivityWearSyncTest {
-    private val app get() = ApplicationProvider.getApplicationContext<Application>() as SyncTestApplication
 
-    private fun awaitOne(channel: kotlinx.coroutines.channels.Channel<Unit>) =
-        runBlocking { withTimeout(30.seconds) { channel.receive() } }
-
-    @Test
-    fun `starting and returning to the activity drives the sync service`() {
-        val controller = org.robolectric.Robolectric.buildActivity(dev.bishnoi.forgelog.mobile.MainActivity::class.java)
-
-        controller.create().start()
-        awaitOne(app.transport.snapshotPublished)
-        awaitOne(app.transport.mailboxPublished)
-        assertEquals(1, app.transport.peerReads)
-
-        controller.resume().pause().stop().restart()
-        awaitOne(app.transport.mailboxPublished)
-
-        assertEquals(2, app.transport.peerReads)
-        assertEquals(1, app.transport.snapshots)
-        controller.destroy()
-    }
-}

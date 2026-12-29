@@ -33,8 +33,8 @@
             </intent-filter>
         </activity>
 
-        <!-- Woken by Play Services when the watch writes its workout mailbox or asks for a
-             snapshot (/request-sync), even if the app is not running. -->
+        <!-- Woken by Play Services when the watch writes or removes a workout, writes its acks, or
+             asks for the reference data (request-sync), even if the app is not running. -->
         <service
             android:name=".sync.WearSyncListenerService"
             android:exported="true">
@@ -43,14 +43,21 @@
                 <data
                     android:scheme="wear"
                     android:host="*"
-                    android:path="/workout-mailbox/watch" />
+                    android:pathPrefix="/forgelog/v3/workout/watch/" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+                <data
+                    android:scheme="wear"
+                    android:host="*"
+                    android:path="/forgelog/v3/acks/watch" />
             </intent-filter>
             <intent-filter>
                 <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
                 <data
                     android:scheme="wear"
                     android:host="*"
-                    android:path="/request-sync" />
+                    android:path="/forgelog/v3/request-sync" />
             </intent-filter>
         </service>
     </application>

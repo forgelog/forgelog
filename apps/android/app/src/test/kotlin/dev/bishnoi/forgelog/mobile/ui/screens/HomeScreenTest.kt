@@ -15,7 +15,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
-import dev.bishnoi.forgelog.core.sync.WorkoutMailboxSignal
+import dev.bishnoi.forgelog.core.sync.WorkoutSyncSignal
 import dev.bishnoi.forgelog.mobile.AppServices
 import dev.bishnoi.forgelog.mobile.LocalAppServices
 import dev.bishnoi.forgelog.mobile.support.AppServicesRule
@@ -63,15 +63,15 @@ class HomeScreenTest {
     }
 
     @Test
-    fun `cancels the latest mailbox reload when its subscription is cleaned up`() {
-        val signal = WorkoutMailboxSignal()
+    fun `cancels the latest sync reload when its subscription is cleaned up`() {
+        val signal = WorkoutSyncSignal()
         val cancelFirst = java.util.concurrent.atomic.AtomicInteger()
         val cancelLatest = java.util.concurrent.atomic.AtomicInteger()
         val reloads = mutableListOf<Boolean>()
-        val unsubscribe = subscribeHomeMailboxReload(signal) { showLoading ->
+        val unsubscribe = subscribeHomeSyncReload(signal) { showLoading ->
             reloads += showLoading
             val counter = if (reloads.size == 1) cancelFirst else cancelLatest
-            return@subscribeHomeMailboxReload { counter.incrementAndGet() }
+            return@subscribeHomeSyncReload { counter.incrementAndGet() }
         }
 
         signal.notifyApplied()

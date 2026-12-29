@@ -79,7 +79,3 @@ class StoreRule(private val clock: Clock? = null) : ExternalResource() {
 /** Shorthand for a partial set update. */
 fun setValues(weight: Double? = null, reps: Int? = null): LoggedSetValueUpdate =
     LoggedSetValueUpdate(weight = Opt.Of(weight), reps = Opt.Of(reps))
-
-/** Opens a store at an old schema version (TS `openDbAtVersionForTests`). Call `migrateToLatest()` to upgrade. */
-suspend fun openStoreAtVersion(file: File, version: Int): MobileStore =
-    MobileStore.open(file.path, DatabaseConfig(migrateTo = version, seedExercises = TestSeedProvider))

@@ -23,7 +23,7 @@ internal class WorkoutFixtures(private val app: AppServicesRule) {
     fun exerciseId(name: String): String = onWorker { app.store.exerciseNamed(name).id }
 
     fun start(name: String? = null, routineId: String? = null, nowMs: Long? = null): Workout = onWorker {
-        app.store.runInTransaction { it.workoutReplicas.start(routineId = routineId, name = name, nowMs = nowMs) }
+        app.store.runInTransaction { it.activeWorkouts.start(routineId = routineId, name = name, nowMs = nowMs) }
     }
 
     fun addExercise(workoutId: String, exerciseName: String): WorkoutExercise = onWorker {

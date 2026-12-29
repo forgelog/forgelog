@@ -67,25 +67,25 @@ class HomeScreenFlowsTest {
     }
 
     @Test
-    fun `refreshes the visible home screen when a peer mailbox changes the active workout`() {
+    fun `refreshes the visible home screen when a watch update changes the active workout`() {
         showHome()
         rule.waitForDescription("Start Empty Workout")
 
         runBlocking { db.services.activeWorkout().startOrResumeWorkout() }
-        rule.runOnUiThread { db.services.mailboxSignal.notifyApplied() }
+        rule.runOnUiThread { db.services.syncSignal.notifyApplied() }
 
         rule.waitForDescription("Resume Workout")
     }
 
     @Test
-    fun `keeps visible home content while a mailbox refresh is pending`() {
+    fun `keeps visible home content while a sync refresh is pending`() {
         val gate = CompletableDeferred<Unit>()
         var blocking = false
         showHome(AppServices { if (blocking) gate.await(); db.store })
         rule.waitForText("No saved routines yet. Create one above.")
 
         blocking = true
-        rule.runOnUiThread { db.services.mailboxSignal.notifyApplied() }
+        rule.runOnUiThread { db.services.syncSignal.notifyApplied() }
         rule.waitForIdle()
 
         assertEquals(0, rule.count(hasText("Loading routines...")))
