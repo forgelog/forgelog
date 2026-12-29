@@ -216,7 +216,8 @@ private fun RoutineDraftFields(vm: RoutineEditorViewModel) {
             modifier = Modifier
                 .fillMaxWidth()
                 .borderBottom(c.accent, 2.dp)
-                .padding(bottom = 6.dp)
+                // Start and top are the built-in padding of an Android EditText, which RN inputs have.
+                .padding(start = 4.dp, top = 12.dp, bottom = 6.dp)
                 .semantics { contentDescription = "Routine name" }
                 .testTag("routine-name-input"),
             enabled = enabled,
@@ -240,6 +241,7 @@ private fun RoutineDraftFields(vm: RoutineEditorViewModel) {
             onValueChange = { vm.updateNotes(it.take(NOTES_MAX_LENGTH)) },
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(start = 4.dp, top = 10.dp, bottom = 10.dp)
                 .semantics { contentDescription = "Routine notes" }
                 .testTag("routine-notes-input"),
             enabled = enabled,

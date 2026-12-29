@@ -73,6 +73,11 @@ fun ScreenHeader(
             modifier = Modifier.weight(1f),
         )
         Spacer(Modifier.width(12.dp))
-        if (trailing != null) trailing() else Spacer(Modifier.width(24.dp))
+        if (trailing != null) {
+            // The rest of RN's 14dp: the row only has 6dp, because the leading target is 40dp tall.
+            Box(Modifier.padding(vertical = 8.dp)) { trailing() }
+        } else {
+            Spacer(Modifier.width(24.dp))
+        }
     }
 }

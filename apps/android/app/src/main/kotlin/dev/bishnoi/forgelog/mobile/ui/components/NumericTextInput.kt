@@ -136,9 +136,14 @@ fun NumericTextInput(
             Box(
                 modifier = Modifier.fillMaxWidth().fillMaxHeight(),
                 contentAlignment = Alignment.CenterStart,
-                propagateMinConstraints = true,
             ) {
-                Box(contentAlignment = Alignment.CenterStart, propagateMinConstraints = true) {
+                // Full width (so centred text is centred in the field) but its own height, so the
+                // text sits in the vertical middle of a taller field.
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.CenterStart,
+                    propagateMinConstraints = true,
+                ) {
                     if (text.isEmpty() && placeholder != null) {
                         BasicText(
                             text = placeholder,
