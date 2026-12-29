@@ -35,8 +35,19 @@ tasks.processTestResources {
 
 dependencies {
     api(libs.kotlinx.serialization.json)
+    api(libs.kotlinx.coroutines.core)
+    api(libs.androidx.sqlite)
+    // BundledSQLiteDriver: ships its own SQLite, so behaviour is identical on the JVM (tests,
+    // benchmarks) and on Android, and does not depend on the OS SQLite version.
+    implementation(libs.androidx.sqlite.bundled)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlin.test)
     testImplementation(libs.kotlin.test.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+}
+
+// The schema-parity test extracts the SQL text straight from the React Native sources.
+tasks.test {
+    systemProperty("forgelog.mobileSrc", rootProject.file("../mobile/src").absolutePath)
 }
