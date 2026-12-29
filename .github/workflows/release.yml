@@ -57,6 +57,9 @@ jobs:
     permissions:
       actions: read
       contents: write
+    outputs:
+      publish: ${{ steps.version.outputs.publish }}
+      version: ${{ steps.version.outputs.version }}
     steps:
       # A published version never changes: merges to main only release once versionName is raised.
       - name: Determine release version
@@ -87,6 +90,12 @@ jobs:
             echo "v$VERSION is already published; nothing to do."
             echo "publish=false" >> "$GITHUB_OUTPUT"
           else
+            # Google Play needs these, so stop here instead of publishing half a release.
+            if ! gh api -H "Accept: application/vnd.github.raw+json" \
+              "repos/$GITHUB_REPOSITORY/contents/release-notes/$VERSION.txt?ref=$HEAD_SHA" > release-notes.txt; then
+              echo "::error::Add release-notes/$VERSION.txt before releasing $VERSION"
+              exit 1
+            fi
             echo "publish=true" >> "$GITHUB_OUTPUT"
           fi
 
@@ -169,5 +178,20 @@ jobs:
           gh release create "v$VERSION" release-apks/* \
             --target "$HEAD_SHA" \
             --title "v$VERSION" \
-            --notes "Build from main at $HEAD_SHA." \
+            --notes-file release-notes.txt \
             --latest
+
+  # Its own job, so that "Re-run failed jobs" can retry it after the version is published.
+  closed-testing:
+    needs: release
+    if: needs.release.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Start closed testing on Google Play
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: gh workflow run play-store.yml --ref main -f target=closed-testing -f version="$VERSION"

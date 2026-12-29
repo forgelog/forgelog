@@ -43,6 +43,15 @@
 - Each app supplies only a `WorkoutStore` and a `PeerTransport`. Never merge or stamp workouts outside the shared module.
 - When a payload changes, update the README, `sync.schema.json`, `fixtures/v3` and the tests in `shared/sync` together, then both apps.
 
+## Releasing
+
+- Raise `versionCode` and `versionName` in both apps' `build.gradle.kts` to the same version, and add `release-notes/<version>.txt` (at most 500 characters, shown to users on Google Play and on the GitHub release).
+- Merging that to `main` publishes the GitHub release and sends it to closed testing on Google Play.
+- To go to production, run the Play Store workflow by hand with `target: production`. It releases the build already in closed testing; it never uploads one.
+- The Play Store workflow stops if Google is already reviewing something. Run it again later, or tick `restart_review` to replace that review.
+- Google Cloud trusts only `.github/workflows/play-store.yml` on `main`, so renaming or moving that file breaks the sign-in.
+- Managed publishing is on: approved releases wait for "Publish" in Play Console.
+
 ## Working Rules
 
 - Keep changes scoped to the layer that owns the behavior.

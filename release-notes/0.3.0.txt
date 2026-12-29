@@ -1,0 +1,4 @@
+First public release of ForgeLog.
+- Build routines and log sets with weight and reps
+- Personal records tracked automatically
+- Phone and watch apps kept in sync
