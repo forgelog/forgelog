@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.bishnoi.forgelog.mobile.ui.components.ForgeText
@@ -100,7 +101,7 @@ private fun MainTabBar(selected: MainTab, onSelect: (MainTab) -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Icon(tab.icon(), size = 25.dp, color = tint)
-                ForgeText(text = tab.label, color = tint, fontSize = 10.sp)
+                ForgeText(text = tab.label, color = tint, fontSize = 10.sp, fontWeight = FontWeight.Medium)
             }
         }
     }
