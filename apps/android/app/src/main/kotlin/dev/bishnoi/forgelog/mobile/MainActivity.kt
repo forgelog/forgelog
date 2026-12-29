@@ -11,8 +11,6 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        // uiMode changes are handled here (no recreate), so refresh the system-bar icon contrast.
-        addOnConfigurationChangedListener { enableEdgeToEdge() }
 
         val container = (application as ForgeLogApplication).container
         setContent {
