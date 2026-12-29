@@ -15,6 +15,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import dev.bishnoi.forgelog.core.db.ThemeMode as StoredThemeMode
 
 /** Hand-wired dependencies. Creating it starts opening the database on a background thread. */
@@ -47,6 +49,7 @@ class AppContainer(
         transport = transport,
         signal = services.mailboxSignal,
         scope = scope,
+        databaseChanges = flow { emitAll(services.store().changes) },
     )
 
     private val uiStartedBefore = AtomicBoolean(false)
@@ -54,7 +57,8 @@ class AppContainer(
     /**
      * Call from every activity start. The first one starts watch sync (which refreshes from the
      * watch itself) and publishes the reference snapshot; each later one, i.e. returning to the
-     * foreground, refreshes the mailbox. Only schedules background work.
+     * foreground, refreshes the mailbox. From then on the service republishes the snapshot whenever
+     * a database write changes it. Only schedules background work.
      */
     fun onUiStarted() {
         if (uiStartedBefore.compareAndSet(false, true)) {

@@ -3,7 +3,7 @@
 ## Repo Map
 
 - `apps/mobile`: Expo React Native app in TypeScript.
-- `apps/android`: Native Android rewrite of `apps/mobile` in Kotlin and Jetpack Compose. Not yet the shipped app: watch sync is wired but not yet verified on a real watch. Same app id, database file and schema as `apps/mobile`.
+- `apps/android`: Native Android rewrite of `apps/mobile` in Kotlin and Jetpack Compose. Not yet the shipped app; watch sync is verified on a Galaxy S23 Ultra and a Galaxy Watch (SM-R925F). Same app id, database file and schema as `apps/mobile`.
 - `apps/wearos`: Wear OS app in Kotlin and Jetpack Compose.
 - `data/contracts`: Shared sync schema and fixtures. Treat this as the contract source of truth for both suites.
 - `apps/mobile/modules/wear-sync`: Expo native bridge for phone-to-watch sync.
@@ -48,7 +48,7 @@
 
 - `core`: Pure JVM module with domain logic, validation, SQLite repositories, use cases and sync payloads.
 - `app`: Compose UI. Screens keep state in ViewModels and reach data through `LocalAppServices`.
-- Watch sync: `core/sync` has the logic (`WearSyncService`); `app/.../sync` has the Play Services transport and the `WearSyncListenerService`, which applies watch data to the database before its callback returns, even with no UI. `AppContainer.onUiStarted()` starts sync and refreshes on each foreground.
+- Watch sync: `core/sync` has the logic (`WearSyncService`); `app/.../sync` has the Play Services transport and the `WearSyncListenerService`, which applies watch data to the database before its callback returns, even with no UI. `AppContainer.onUiStarted()` starts sync and refreshes on each foreground; after that every database write that changes the routine/record/profile snapshot republishes it.
 - Until it replaces `apps/mobile`, schema migrations and behavior changes must land in both apps.
 - The exercise catalog is packaged from `apps/mobile/src/db/exercises.seed.json`.
 - Tests: `cd apps/android && ./gradlew :core:test :app:testDebugUnitTest`.

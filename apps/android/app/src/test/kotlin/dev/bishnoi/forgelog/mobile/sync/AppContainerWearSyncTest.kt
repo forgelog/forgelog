@@ -1,10 +1,12 @@
 package dev.bishnoi.forgelog.mobile.sync
 
+import dev.bishnoi.forgelog.core.db.OnboardingProfile
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -68,6 +70,22 @@ class AppContainerWearSyncTest {
 
         awaitBackground { transport.mailboxPublished.receive() }
         assertEquals(2, transport.mailboxes.size)
+    }
+
+    @Test
+    fun `saving data the watch uses republishes the snapshot`() {
+        container.onUiStarted()
+        awaitBackground { transport.snapshotPublished.receive() }
+
+        // The change listener may still be attaching, so keep writing until one is noticed.
+        awaitBackground {
+            container.services.profile().completeOnboarding(OnboardingProfile(name = "Before", bodyweightKg = null))
+            var edit = 0
+            while (transport.snapshotPublished.tryReceive().isFailure) {
+                container.services.store().profile.setName("Edit ${edit++}")
+                delay(1500)
+            }
+        }
     }
 
     @Test

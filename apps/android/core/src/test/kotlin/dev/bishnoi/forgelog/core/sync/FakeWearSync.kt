@@ -62,10 +62,11 @@ class FakeSyncStore : SyncStore {
     var maxApplyInFlight = 0
     var applyGate: CompletableDeferred<Unit>? = null
     var snapshotFailure: Exception? = null
+    var snapshot = emptySnapshot
 
     override suspend fun getSnapshot(): SyncSnapshot {
         snapshotFailure?.let { throw it }
-        return emptySnapshot
+        return snapshot
     }
 
     override suspend fun applyWatchWorkoutMailbox(rawMailbox: JsonElement): Boolean {

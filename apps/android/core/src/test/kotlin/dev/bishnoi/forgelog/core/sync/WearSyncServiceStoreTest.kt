@@ -26,7 +26,7 @@ class WearSyncServiceStoreTest {
     private val transport = FakeTransport()
     private val signal = WorkoutMailboxSignal()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val service by lazy { WearSyncService(rule.store.sync, transport, signal, scope) }
+    private val service by lazy { WearSyncService(rule.store.sync, transport, signal, scope, rule.store.changes) }
 
     private val watchMailbox = Resources.text("fixtures/workout-mailbox.json")
 

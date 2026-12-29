@@ -8,6 +8,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -17,6 +20,7 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Byte mover between the Wear Data Layer and the mailbox reducer; the Android implementation
@@ -41,11 +45,16 @@ interface SyncStore {
     suspend fun getDesiredWorkoutMailbox(): WorkoutMailbox
 }
 
+/**
+ * @param databaseChanges emits after every committed write. The reference snapshot (routines,
+ * records, profile) follows from it, so no screen has to remember to tell the watch.
+ */
 class WearSyncService(
     private val store: SyncStore,
     private val transport: WearSyncTransport,
     private val signal: WorkoutMailboxSignal,
     private val scope: CoroutineScope,
+    private val databaseChanges: Flow<Unit>,
 ) {
     private val lock = Any()
     private var started = false
@@ -60,6 +69,12 @@ class WearSyncService(
     /** Serialises applying peer mailboxes, so the same payload from two sources never interleaves. */
     private val applyLock = Mutex()
 
+    /** Serialises snapshot publishes, so an older snapshot never lands after a newer one. */
+    private val snapshotLock = Mutex()
+
+    /** The last snapshot handed to the transport. Guarded by [snapshotLock]. */
+    private var lastPublishedSnapshot: String? = null
+
     /** Wires the local publish signal (once) and refreshes from the watch. Returns immediately. */
     fun start() {
         synchronized(lock) {
@@ -68,6 +83,13 @@ class WearSyncService(
         }
         signal.registerPublisher { requestPublish() }
         scope.launch { refreshWorkoutMailbox() }
+        scope.launch {
+            // Wait for writes to settle: finishing a set or saving a routine commits in bursts.
+            databaseChanges.collectLatest {
+                delay(SNAPSHOT_SETTLE_TIME)
+                runQuietly { publishSnapshot(onlyIfChanged = true) }
+            }
+        }
     }
 
     /** Fire-and-forget [refreshWorkoutMailbox]; never fails the caller. */
@@ -193,15 +215,26 @@ class WearSyncService(
         }
     }
 
-    /** Best-effort publication of the reference snapshot (read failures propagate, transport failures do not). */
-    suspend fun publishSyncSnapshot() {
-        val snapshot = store.getSnapshot()
+    /**
+     * Best-effort publication of the reference snapshot (read failures propagate, transport
+     * failures do not). Always sends, because the watch asks for it when it may have lost its copy.
+     */
+    suspend fun publishSyncSnapshot() = publishSnapshot(onlyIfChanged = false)
+
+    private suspend fun publishSnapshot(onlyIfChanged: Boolean) = snapshotLock.withLock {
+        val json = store.getSnapshot().toJsonString()
+        if (onlyIfChanged && json == lastPublishedSnapshot) return@withLock
         try {
-            transport.publishSnapshot(snapshot.toJsonString())
+            transport.publishSnapshot(json)
+            lastPublishedSnapshot = json
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
             // No reachable watch — nothing to sync to right now.
         }
+    }
+
+    private companion object {
+        val SNAPSHOT_SETTLE_TIME = 1.seconds
     }
 }

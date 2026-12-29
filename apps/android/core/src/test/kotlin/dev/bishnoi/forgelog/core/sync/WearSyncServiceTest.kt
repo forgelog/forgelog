@@ -4,9 +4,11 @@ import dev.bishnoi.forgelog.core.model.WorkoutMailbox
 import dev.bishnoi.forgelog.core.model.WorkoutSyncJson
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.async
@@ -30,8 +32,9 @@ class WearSyncServiceTest {
     private val store = FakeSyncStore()
     private val transport = FakeTransport()
     private val signal = WorkoutMailboxSignal()
+    private val changes = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
 
-    private fun TestScope.service() = WearSyncService(store, transport, signal, CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob()))
+    private fun TestScope.service() = WearSyncService(store, transport, signal, CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob()), changes)
 
     private fun published(): List<Long> = transport.publishedMailboxes.map {
         WorkoutSyncJson.decodeFromString(WorkoutMailbox.serializer(), it).marker()
@@ -288,7 +291,7 @@ class WearSyncServiceTest {
     @Test
     fun `a cancelled scope releases publishers instead of hanging them`() = runTest {
         val scope = CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob())
-        val service = WearSyncService(store, transport, signal, scope)
+        val service = WearSyncService(store, transport, signal, scope, changes)
         val gate = CompletableDeferred<Unit>()
         transport.publishGate = gate
         val waiting = async { service.publishWorkoutMailbox() }
@@ -305,7 +308,7 @@ class WearSyncServiceTest {
     fun `blocking apply reports acceptance and gives up at the timeout without cancelling the work`() {
         val realScope = CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
         try {
-            val service = WearSyncService(store, transport, signal, realScope)
+            val service = WearSyncService(store, transport, signal, realScope, changes)
             val payload = """{"protocol_version":1,"candidate":null,"watch_receipt":null}"""
             assertTrue(service.applyPeerMailboxPayloadBlocking(payload, 10.seconds))
 
@@ -326,7 +329,7 @@ class WearSyncServiceTest {
     fun `blocking snapshot publication never throws`() {
         val realScope = CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
         try {
-            val service = WearSyncService(store, transport, signal, realScope)
+            val service = WearSyncService(store, transport, signal, realScope, changes)
             store.snapshotFailure = IllegalStateException("storage unavailable")
             service.publishSyncSnapshotBlocking(10.seconds)
             store.snapshotFailure = null
@@ -335,5 +338,74 @@ class WearSyncServiceTest {
         } finally {
             realScope.cancel()
         }
+    }
+
+    private fun snapshotNamed(name: String) = emptySnapshot.copy(profile = emptySnapshot.profile.copy(name = name))
+
+    @Test
+    fun `a database write that changes the snapshot republishes it once writes settle`() = runTest {
+        service().start()
+        advanceUntilIdle()
+
+        store.snapshot = snapshotNamed("first")
+        changes.emit(Unit)
+        advanceTimeBy(500)
+        store.snapshot = snapshotNamed("second")
+        changes.emit(Unit)
+        advanceUntilIdle()
+
+        assertTrue(transport.publishedSnapshots.single().contains("second"))
+    }
+
+    @Test
+    fun `a database write that leaves the snapshot alone sends nothing`() = runTest {
+        val service = service()
+        service.start()
+        service.publishSyncSnapshot()
+
+        changes.emit(Unit)
+        advanceUntilIdle()
+
+        assertEquals(1, transport.publishedSnapshots.size)
+    }
+
+    @Test
+    fun `an explicit request resends an unchanged snapshot`() = runTest {
+        val service = service()
+        service.publishSyncSnapshot()
+        service.publishSyncSnapshot()
+
+        assertEquals(2, transport.publishedSnapshots.size)
+    }
+
+    @Test
+    fun `a snapshot that could not be sent goes out with the next write`() = runTest {
+        service().start()
+        advanceUntilIdle()
+        store.snapshot = snapshotNamed("edited")
+        transport.publishFailure = IOException("no watch")
+        changes.emit(Unit)
+        advanceUntilIdle()
+        transport.publishFailure = null
+
+        changes.emit(Unit)
+        advanceUntilIdle()
+
+        assertTrue(transport.publishedSnapshots.single().contains("edited"))
+    }
+
+    @Test
+    fun `a failed snapshot read does not stop later updates`() = runTest {
+        service().start()
+        advanceUntilIdle()
+        store.snapshotFailure = IOException("busy")
+        changes.emit(Unit)
+        advanceUntilIdle()
+        store.snapshotFailure = null
+
+        changes.emit(Unit)
+        advanceUntilIdle()
+
+        assertEquals(1, transport.publishedSnapshots.size)
     }
 }
