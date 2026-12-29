@@ -1,5 +1,6 @@
 package dev.bishnoi.forgelog.mobile.ui.navigation
 
+import androidx.annotation.Keep
 import androidx.compose.runtime.Immutable
 import kotlinx.serialization.Serializable
 
@@ -59,10 +60,12 @@ data class EditWorkoutRoute(val workoutId: String)
 @Immutable
 data class WorkoutDetailRoute(val workoutId: String)
 
+@Keep // Navigation looks the enum up by name; R8 must not rename or remove it.
 @Serializable
 enum class ExerciseLibraryMode { Browse, Pick }
 
 /** Which screen a picked exercise is handed back to. */
+@Keep // Navigation looks the enum up by name; R8 must not rename or remove it.
 @Serializable
 enum class ExerciseLibraryReturn { ActiveWorkout, RoutineEditor }
 
