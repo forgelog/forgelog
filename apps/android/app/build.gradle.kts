@@ -23,6 +23,9 @@ android {
 
         androidResources.localeFilters += "en"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // `-Pforgelog.abis=arm64-v8a` builds for specific ABIs only (default: all of them).
+        providers.gradleProperty("forgelog.abis").orNull?.let { ndk.abiFilters += it.split(",") }
     }
 
     signingConfigs {
