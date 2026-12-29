@@ -86,8 +86,8 @@ class RoutineListScreenComposeTest {
             )
         }
 
-        compose.scrollToText("Last synced 5 min ago")
-        compose.onNodeWithText("Last synced 5 min ago").assertIsDisplayed()
+        compose.scrollToText("Routines synced 5 min ago")
+        compose.onNodeWithText("Routines synced 5 min ago").assertIsDisplayed()
         compose.onNodeWithText("2 workouts waiting for phone").assertIsDisplayed()
         compose.onNodeWithText("Sync").performClick()
         compose.runOnIdle { assertTrue(requested) }

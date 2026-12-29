@@ -9,16 +9,16 @@ class SyncLabelsTest {
     @Test
     fun `last synced is relative and compact`() {
         val now = 10_000_000L
-        assertEquals("Last synced just now", lastSyncedLabel(now, now - 30_000))
-        assertEquals("Last synced 1 min ago", lastSyncedLabel(now, now - minute))
-        assertEquals("Last synced 59 min ago", lastSyncedLabel(now, now - 59 * minute))
-        assertEquals("Last synced 3 h ago", lastSyncedLabel(now, now - 3 * 60 * minute))
-        assertEquals("Last synced 2 d ago", lastSyncedLabel(now * 100, now * 100 - 2 * 24 * 60 * minute))
+        assertEquals("Routines synced just now", lastSyncedLabel(now, now - 30_000))
+        assertEquals("Routines synced 1 min ago", lastSyncedLabel(now, now - minute))
+        assertEquals("Routines synced 59 min ago", lastSyncedLabel(now, now - 59 * minute))
+        assertEquals("Routines synced 3 h ago", lastSyncedLabel(now, now - 3 * 60 * minute))
+        assertEquals("Routines synced 2 d ago", lastSyncedLabel(now * 100, now * 100 - 2 * 24 * 60 * minute))
     }
 
     @Test
     fun `a time in the future counts as just now`() {
-        assertEquals("Last synced just now", lastSyncedLabel(1_000, 5_000))
+        assertEquals("Routines synced just now", lastSyncedLabel(1_000, 5_000))
     }
 
     @Test
