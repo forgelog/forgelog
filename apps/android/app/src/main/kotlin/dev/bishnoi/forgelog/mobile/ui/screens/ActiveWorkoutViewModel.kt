@@ -32,6 +32,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -262,6 +263,10 @@ internal fun noticeTextFor(events: List<PersonalRecordEvent>): Pair<String, Stri
 private class WriteQueue {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val jobs = Channel<suspend () -> Unit>(Channel.UNLIMITED)
+    private val submitted = AtomicLong(0)
+
+    /** Grows with every submitted job, so a job can tell whether another was queued behind it. */
+    val submittedCount: Long get() = submitted.get()
 
     init {
         scope.launch {
@@ -278,7 +283,14 @@ private class WriteQueue {
     }
 
     fun submit(job: suspend () -> Unit) {
+        submitted.incrementAndGet()
         jobs.trySend(job)
+    }
+
+    /** Returns once every write queued before this call has run. Never call it from inside a job. */
+    suspend fun awaitQueued() {
+        val reached = CompletableDeferred<Unit>()
+        if (jobs.trySend { reached.complete(Unit) }.isSuccess) reached.await()
     }
 
     /** No more writes will arrive; the ones already queued still run. */
@@ -308,6 +320,9 @@ class ActiveWorkoutViewModel(
     /** The rows, always in step with [model] (building them is a few small allocations). */
     val exercises: StateFlow<List<ExerciseView>> = _exercises.asStateFlow()
 
+    /** How many local edits [model] has had. Guarded by [modelLock]. */
+    private var editCount = 0L
+
     private fun setModel(next: Model, views: List<ExerciseView> = buildViews(next)) {
         synchronized(modelLock) {
             model = next
@@ -318,6 +333,7 @@ class ActiveWorkoutViewModel(
     private inline fun updateModel(change: (Model) -> Model) {
         synchronized(modelLock) {
             val next = change(model)
+            editCount++
             model = next
             _exercises.value = buildViews(next)
         }
@@ -378,6 +394,16 @@ class ActiveWorkoutViewModel(
         }
     }
 
+    /** [reload] for callers inside a queued write, which must not wait for the queue themselves. */
+    private fun requestReload(showLoading: Boolean) {
+        viewModelScope.launch { reload(showLoading) }
+    }
+
+    /**
+     * Reads the workout once every write queued so far has reached the database, and shows it only
+     * if nothing was edited meanwhile. Otherwise the old values would replace an edit on screen
+     * that is still waiting to be saved.
+     */
     private suspend fun reload(showLoading: Boolean) {
         val requestId = reloadRequestId.incrementAndGet()
 
@@ -385,6 +411,9 @@ class ActiveWorkoutViewModel(
         if (showLoading) _ui.update { it.copy(loading = true) }
         _ui.update { it.copy(loadError = null) }
         try {
+            val editsBefore = synchronized(modelLock) { editCount }
+            val submittedBefore = queue.submittedCount
+            queue.awaitQueued()
             val store = services.store()
             val detail = store.workouts.getDetail(workoutId)
             if (!isCurrent()) return
@@ -403,7 +432,16 @@ class ActiveWorkoutViewModel(
                 built to buildViews(built)
             }
             if (!isCurrent()) return
-            setModel(built, views)
+            val applied = synchronized(modelLock) {
+                val unedited = editCount == editsBefore && queue.submittedCount == submittedBefore
+                if (unedited) setModel(built, views)
+                unedited
+            }
+            if (!applied) {
+                // The user edited something while this was reading; read again after that write.
+                requestReload(showLoading)
+                return
+            }
             _ui.update { it.copy(title = detail.name, startedAtMs = built.header?.startedAtMs ?: 0L) }
         } catch (e: CancellationException) {
             throw e
@@ -463,10 +501,10 @@ class ActiveWorkoutViewModel(
     }
 
     /** A failed write: tell the user and reload what is really stored (RN `reload()`). */
-    private suspend fun rollback(message: String) {
+    private fun rollback(message: String) {
         alert(SAVE_FAILED_TITLE, message)
         rollbackCount.incrementAndGet()
-        reload(showLoading = true)
+        requestReload(showLoading = true)
     }
 
     // ---- picked exercise ----
@@ -481,7 +519,7 @@ class ActiveWorkoutViewModel(
             } catch (e: Exception) {
                 alert(SAVE_FAILED_TITLE, "Could not add exercise.")
             }
-            reload(showLoading = false)
+            requestReload(showLoading = false)
         }
     }
 
@@ -489,8 +527,14 @@ class ActiveWorkoutViewModel(
 
     fun addSet(workoutExerciseId: String) {
         queue.submit {
-            val created = services.activeWorkout().addSetToWorkout(workoutExerciseId)
-            patchExercise(workoutExerciseId) { it.copy(sets = it.sets + created.toBase()) }
+            try {
+                val created = services.activeWorkout().addSetToWorkout(workoutExerciseId)
+                patchExercise(workoutExerciseId) { it.copy(sets = it.sets + created.toBase()) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                alert(SAVE_FAILED_TITLE, "Could not add set.")
+            }
         }
     }
 

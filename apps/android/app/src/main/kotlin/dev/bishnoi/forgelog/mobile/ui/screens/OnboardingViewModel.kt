@@ -83,7 +83,7 @@ private fun validateBodyweight(text: String): ValidateNumberResult {
     val trimmed = text.trim()
     if (trimmed == "") return ValidateNumberResult(null, null)
     return validateNumber(
-        jsToNumber(trimmed),
+        jsToNumber(trimmed.replaceFirst(',', '.')),
         ValidateNumberOptions(BODYWEIGHT_MIN_KG, BODYWEIGHT_MAX_KG, "Bodyweight"),
     )
 }

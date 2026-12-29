@@ -12,7 +12,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
-import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import androidx.navigation.NavHostController
@@ -54,12 +53,16 @@ private val popExit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> Exi
     slideOutHorizontally(tween(TRANSITION_MS)) { it / 4 } + fadeOut(tween(TRANSITION_MS))
 }
 
-/** Ignores taps that arrive while the current screen is mid-transition (double taps push twice). */
-private inline fun NavController.ifResumed(block: NavController.() -> Unit) {
-    if (currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) block()
+/**
+ * Runs [block] only while [entry] is the top screen, so a double tap cannot navigate twice. It does
+ * not ask for the RESUMED state: a screen may also leave after background work (a save finished, the
+ * watch ended the workout) while it is mid-transition or the app is in the background.
+ */
+private inline fun NavController.ifCurrent(entry: NavBackStackEntry, block: NavController.() -> Unit) {
+    if (currentBackStackEntry?.id == entry.id) block()
 }
 
-private fun NavController.goBack() = ifResumed { popBackStack() }
+private fun NavController.goBack(entry: NavBackStackEntry) = ifCurrent(entry) { popBackStack() }
 
 /**
  * Port of the root stack in `RootNavigator.tsx`: same screens, same params, headers are drawn by
@@ -84,36 +87,36 @@ fun ForgeNavHost(
             exitTransition = exit,
             popEnterTransition = popEnter,
             popExitTransition = { ExitTransition.None },
-        ) {
+        ) { entry ->
             MainTabs(
                 workout = {
                     HomeScreen(
-                        onOpenActiveWorkout = { navController.ifResumed { navigate(ActiveWorkoutRoute(it)) } },
-                        onCreateRoutine = { navController.ifResumed { navigate(RoutineEditorRoute()) } },
+                        onOpenActiveWorkout = { navController.ifCurrent(entry) { navigate(ActiveWorkoutRoute(it)) } },
+                        onCreateRoutine = { navController.ifCurrent(entry) { navigate(RoutineEditorRoute()) } },
                         onCreateRoutineFromTemplate = {
-                            navController.ifResumed { navigate(RoutineEditorRoute(templateId = it)) }
+                            navController.ifCurrent(entry) { navigate(RoutineEditorRoute(templateId = it)) }
                         },
-                        onEditRoutine = { navController.ifResumed { navigate(RoutineEditorRoute(routineId = it)) } },
-                        onOpenRoutineDetail = { navController.ifResumed { navigate(RoutineDetailRoute(it)) } },
+                        onEditRoutine = { navController.ifCurrent(entry) { navigate(RoutineEditorRoute(routineId = it)) } },
+                        onOpenRoutineDetail = { navController.ifCurrent(entry) { navigate(RoutineDetailRoute(it)) } },
                     )
                 },
                 history = {
                     HistoryScreen(
                         onCreateRoutineFromWorkout = {
-                            navController.ifResumed { navigate(RoutineEditorRoute(sourceWorkoutId = it)) }
+                            navController.ifCurrent(entry) { navigate(RoutineEditorRoute(sourceWorkoutId = it)) }
                         },
-                        onEditWorkout = { navController.ifResumed { navigate(EditWorkoutRoute(it)) } },
-                        onOpenWorkoutDetail = { navController.ifResumed { navigate(WorkoutDetailRoute(it)) } },
+                        onEditWorkout = { navController.ifCurrent(entry) { navigate(EditWorkoutRoute(it)) } },
+                        onOpenWorkoutDetail = { navController.ifCurrent(entry) { navigate(WorkoutDetailRoute(it)) } },
                     )
                 },
                 profile = {
                     ProfileScreen(
-                        onEditProfile = { navController.ifResumed { navigate(EditProfileRoute) } },
-                        onOpenSettings = { navController.ifResumed { navigate(SettingsRoute) } },
+                        onEditProfile = { navController.ifCurrent(entry) { navigate(EditProfileRoute) } },
+                        onOpenSettings = { navController.ifCurrent(entry) { navigate(SettingsRoute) } },
                         onOpenExerciseLibrary = {
-                            navController.ifResumed { navigate(ExerciseLibraryRoute(mode = ExerciseLibraryMode.Browse)) }
+                            navController.ifCurrent(entry) { navigate(ExerciseLibraryRoute(mode = ExerciseLibraryMode.Browse)) }
                         },
-                        onOpenMeasurements = { navController.ifResumed { navigate(MeasurementsRoute) } },
+                        onOpenMeasurements = { navController.ifCurrent(entry) { navigate(MeasurementsRoute) } },
                     )
                 },
             )
@@ -124,24 +127,24 @@ fun ForgeNavHost(
             ExerciseLibraryScreen(
                 mode = route.mode,
                 returnTo = route.returnTo,
-                onBack = { navController.goBack() },
+                onBack = { navController.goBack(entry) },
                 onPickExercise = { exerciseId ->
                     // Hand the exercise to the screen underneath and pop back to it.
-                    navController.ifResumed {
+                    navController.ifCurrent(entry) {
                         previousBackStackEntry?.savedStateHandle?.set(PICKED_EXERCISE_KEY, exerciseId)
                         popBackStack()
                     }
                 },
-                onOpenExerciseDetail = { navController.ifResumed { navigate(ExerciseDetailRoute(it)) } },
+                onOpenExerciseDetail = { navController.ifCurrent(entry) { navigate(ExerciseDetailRoute(it)) } },
             )
         }
         composable<ExerciseDetailRoute> { entry ->
             val route = entry.toRoute<ExerciseDetailRoute>()
-            ExerciseDetailScreen(exerciseId = route.exerciseId, onBack = { navController.goBack() })
+            ExerciseDetailScreen(exerciseId = route.exerciseId, onBack = { navController.goBack(entry) })
         }
         composable<RoutineDetailRoute> { entry ->
             val route = entry.toRoute<RoutineDetailRoute>()
-            RoutineDetailScreen(routineId = route.routineId, onBack = { navController.goBack() })
+            RoutineDetailScreen(routineId = route.routineId, onBack = { navController.goBack(entry) })
         }
         composable<RoutineEditorRoute> { entry ->
             val route = entry.toRoute<RoutineEditorRoute>()
@@ -153,9 +156,9 @@ fun ForgeNavHost(
                 templateId = route.templateId,
                 sourceWorkoutId = route.sourceWorkoutId,
                 pickedExerciseId = picked,
-                onBack = { navController.goBack() },
+                onBack = { navController.goBack(entry) },
                 onPickExercise = {
-                    navController.ifResumed {
+                    navController.ifCurrent(entry) {
                         navigate(
                             ExerciseLibraryRoute(
                                 mode = ExerciseLibraryMode.Pick,
@@ -164,7 +167,7 @@ fun ForgeNavHost(
                         )
                     }
                 },
-                onOpenExerciseDetail = { navController.ifResumed { navigate(ExerciseDetailRoute(it)) } },
+                onOpenExerciseDetail = { navController.ifCurrent(entry) { navigate(ExerciseDetailRoute(it)) } },
                 onPickedExerciseConsumed = { entry.savedStateHandle[PICKED_EXERCISE_KEY] = null },
             )
         }
@@ -176,10 +179,10 @@ fun ForgeNavHost(
             ActiveWorkoutScreen(
                 workoutId = route.workoutId,
                 pickedExerciseId = picked,
-                onBack = { navController.goBack() },
+                onBack = { navController.goBack(entry) },
                 onPopToTop = { navController.popBackStack(MainTabsRoute, inclusive = false) },
                 onPickExercise = {
-                    navController.ifResumed {
+                    navController.ifCurrent(entry) {
                         navigate(
                             ExerciseLibraryRoute(
                                 mode = ExerciseLibraryMode.Pick,
@@ -188,34 +191,34 @@ fun ForgeNavHost(
                         )
                     }
                 },
-                onOpenExerciseDetail = { navController.ifResumed { navigate(ExerciseDetailRoute(it)) } },
+                onOpenExerciseDetail = { navController.ifCurrent(entry) { navigate(ExerciseDetailRoute(it)) } },
                 onPickedExerciseConsumed = { entry.savedStateHandle[PICKED_EXERCISE_KEY] = null },
             )
         }
         composable<EditWorkoutRoute> { entry ->
             val route = entry.toRoute<EditWorkoutRoute>()
-            EditWorkoutScreen(workoutId = route.workoutId, onBack = { navController.goBack() })
+            EditWorkoutScreen(workoutId = route.workoutId, onBack = { navController.goBack(entry) })
         }
         composable<WorkoutDetailRoute> { entry ->
             val route = entry.toRoute<WorkoutDetailRoute>()
-            WorkoutDetailScreen(workoutId = route.workoutId, onBack = { navController.goBack() })
+            WorkoutDetailScreen(workoutId = route.workoutId, onBack = { navController.goBack(entry) })
         }
-        composable<EditProfileRoute> {
-            EditProfileScreen(onBack = { navController.goBack() })
+        composable<EditProfileRoute> { entry ->
+            EditProfileScreen(onBack = { navController.goBack(entry) })
         }
-        composable<MeasurementsRoute> {
+        composable<MeasurementsRoute> { entry ->
             MeasurementsScreen(
-                onBack = { navController.goBack() },
-                onRecordMeasurements = { navController.ifResumed { navigate(RecordMeasurementsRoute) } },
+                onBack = { navController.goBack(entry) },
+                onRecordMeasurements = { navController.ifCurrent(entry) { navigate(RecordMeasurementsRoute) } },
             )
         }
-        composable<RecordMeasurementsRoute> {
-            RecordMeasurementsScreen(onBack = { navController.goBack() })
+        composable<RecordMeasurementsRoute> { entry ->
+            RecordMeasurementsScreen(onBack = { navController.goBack(entry) })
         }
-        composable<SettingsRoute> {
+        composable<SettingsRoute> { entry ->
             SettingsScreen(
-                onBack = { navController.goBack() },
-                onEditProfile = { navController.ifResumed { navigate(EditProfileRoute) } },
+                onBack = { navController.goBack(entry) },
+                onEditProfile = { navController.ifCurrent(entry) { navigate(EditProfileRoute) } },
             )
         }
     }

@@ -76,7 +76,12 @@ private class NetworkExerciseImageLoader(context: Context) : ExerciseImageLoader
             try {
                 val bytes = readBytes(url) ?: return@withContext null
                 ensureActive()
-                val bitmap = decode(bytes, targetPx) ?: return@withContext null
+                val bitmap = decode(bytes, targetPx)
+                if (bitmap == null) {
+                    // Not an image (e.g. a Wi-Fi login page): forget it, so the next load downloads again.
+                    fileFor(url).delete()
+                    return@withContext null
+                }
                 memory.put(memoryKey(url, targetPx), bitmap)
                 bitmap.asImageBitmap()
             } catch (e: CancellationException) {
@@ -90,8 +95,10 @@ private class NetworkExerciseImageLoader(context: Context) : ExerciseImageLoader
     /** The size is part of the key, so a list thumbnail is never shown enlarged on the detail screen. */
     private fun memoryKey(url: String, targetPx: Int) = "$targetPx|$url"
 
+    private fun fileFor(url: String) = File(directory, sha256(url))
+
     private suspend fun readBytes(url: String): ByteArray? {
-        val file = File(directory, sha256(url))
+        val file = fileFor(url)
         if (file.isFile) {
             try {
                 return file.readBytes()

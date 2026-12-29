@@ -46,7 +46,14 @@ fun ForgeTheme(store: ThemeModeStore, content: @Composable () -> Unit) {
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(store) {
-        themeMode = store.getThemeMode()
+        try {
+            themeMode = store.getThemeMode()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // The database could not be opened; the screens report that, the theme just stays default.
+            Log.e(TAG, "Failed to load theme mode", e)
+        }
     }
 
     val systemIsDark = isSystemInDarkTheme()

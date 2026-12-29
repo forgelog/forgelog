@@ -380,4 +380,33 @@ class ActiveWorkoutScreenFlowsTest : ActiveWorkoutScreenTestBase() {
         assertEquals(5, set.reps)
         assertTrue(set.completed)
     }
+
+    @Test
+    fun `a watch update arriving with edits still unsaved keeps every edit on screen`() {
+        val workout = fixtures.start("Push Day")
+        val exercise = fixtures.addExercise(workout.id, fixtures.bench)
+        repeat(4) { fixtures.addSet(exercise.id) }
+        // Saves run off the main thread; hold them, so the edits are on screen but none is stored.
+        val saves = CompletableDeferred<Unit>()
+        val holding = AtomicBoolean(false)
+        val main = android.os.Looper.getMainLooper().thread
+        val services = AppServices {
+            if (holding.get() && Thread.currentThread() !== main) saves.await()
+            app.store
+        }
+        show(workout.id, services)
+        rule.waitForTag("workout-set-0-3-reps")
+        holding.set(true)
+        repeat(4) { rule.byTag("workout-set-0-$it-reps").performTextReplacement("${it + 5}") }
+        services.mailboxSignal.notifyApplied()
+        rule.waitForIdle()
+        onWorker { kotlinx.coroutines.delay(300) } // time for a reload that does not wait for the saves
+        rule.waitForIdle()
+        saves.complete(Unit)
+
+        rule.waitFor { fixtures.detail(workout.id)!!.exercises.single().sets.map { it.reps } == listOf(5, 6, 7, 8) }
+        onWorker { kotlinx.coroutines.delay(300) } // let the reload finish
+        rule.waitForIdle()
+        repeat(4) { rule.byTag("workout-set-0-$it-reps").assertTextEquals("${it + 5}") }
+    }
 }

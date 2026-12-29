@@ -143,6 +143,6 @@ internal class EditProfileViewModel(private val services: AppServices) : ViewMod
     private fun parseOptionalNumber(text: String): Double? {
         val trimmed = jsTrim(text)
         if (trimmed == "") return null
-        return jsToNumber(trimmed)
+        return jsToNumber(trimmed.replaceFirst(',', '.'))
     }
 }

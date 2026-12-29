@@ -85,6 +85,17 @@ class OnboardingScreenTest {
 
     // Added beyond the RN suite.
     @Test
+    fun `accepts a decimal comma in the bodyweight`() {
+        show()
+        rule.byTag("onboarding-name-input").performTextInput("Alex")
+        rule.byTag("onboarding-bodyweight-input").performTextInput("82,5")
+        rule.byLabel("Continue").performClick()
+
+        rule.waitFor { completed.get() == 1 }
+        assertEquals(82.5, runBlocking { db.store.profile.get() }.bodyweightKg)
+    }
+
+    @Test
     fun `rejects an out-of-range bodyweight and saves nothing`() {
         show()
 
