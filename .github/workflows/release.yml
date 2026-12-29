@@ -55,8 +55,11 @@ jobs:
       cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
-      actions: write # downloads the build artifacts and starts the Play Store workflow
+      actions: read
       contents: write
+    outputs:
+      publish: ${{ steps.version.outputs.publish }}
+      version: ${{ steps.version.outputs.version }}
     steps:
       # A published version never changes: merges to main only release once versionName is raised.
       - name: Determine release version
@@ -178,10 +181,17 @@ jobs:
             --notes-file release-notes.txt \
             --latest
 
+  # Its own job, so that "Re-run failed jobs" can retry it after the version is published.
+  closed-testing:
+    needs: release
+    if: needs.release.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
       - name: Start closed testing on Google Play
-        if: steps.version.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ needs.release.outputs.version }}
         run: gh workflow run play-store.yml --ref main -f target=closed-testing -f version="$VERSION"

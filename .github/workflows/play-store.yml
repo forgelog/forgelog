@@ -28,6 +28,7 @@ run-name: ${{ inputs.version }} to ${{ inputs.target }}${{ inputs.dry_run && ' (
 concurrency:
   group: play-store
   cancel-in-progress: false
+  queue: max # keep every waiting request instead of only the newest
 
 permissions: {}
 
