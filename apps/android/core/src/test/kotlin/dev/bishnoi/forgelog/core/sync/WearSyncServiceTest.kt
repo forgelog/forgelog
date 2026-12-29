@@ -26,8 +26,7 @@ import kotlin.test.assertTrue
 
 /**
  * Concurrency and failure behaviour of [WearSyncService] against fakes. Everything runs on one
- * virtual-time dispatcher, so interleavings are exact and nothing sleeps. Ports the cases of
- * apps/mobile/src/sync/__tests__/wearSync.test.ts that are not about the removed JS event bridge.
+ * virtual-time dispatcher, so interleavings are exact and nothing sleeps.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class WearSyncServiceTest {

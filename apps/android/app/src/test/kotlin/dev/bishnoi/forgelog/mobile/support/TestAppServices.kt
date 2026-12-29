@@ -38,6 +38,6 @@ class AppServicesRule(private val clock: Clock = Clock.systemUTC()) : ExternalRe
     }
 
     private companion object {
-        val catalog = File("../../mobile/src/db/exercises.seed.json")
+        val catalog = File("src/main/assets/exercises.seed.json")
     }
 }

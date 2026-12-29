@@ -1,6 +1,6 @@
 package dev.bishnoi.forgelog.wear.logic
 
-/** Matches apps/mobile/src/db/types.ts SetType so synced rows round-trip. */
+/** Matches the phone's SetType (apps/android core/db/Types.kt) so synced rows round-trip. */
 val SET_TYPES = listOf("normal", "warmup", "dropset", "failure")
 
 /** Cycles to the next set type, wrapping around; unknown values reset to "normal". */

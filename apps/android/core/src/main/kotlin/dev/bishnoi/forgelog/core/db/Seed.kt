@@ -7,7 +7,7 @@ import kotlinx.serialization.json.Json
 import java.io.Reader
 
 /**
- * Supplies the bundled exercise catalog JSON (apps/mobile/src/db/exercises.seed.json). It is
+ * Supplies the bundled exercise catalog JSON (`exercises.seed.json` in the app's assets). It is
  * invoked only when seeding is actually needed, so an already-seeded database never reads it.
  */
 fun interface ExerciseSeedProvider {

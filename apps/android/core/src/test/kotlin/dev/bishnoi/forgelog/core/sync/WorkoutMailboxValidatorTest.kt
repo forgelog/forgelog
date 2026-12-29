@@ -34,7 +34,6 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Port of apps/mobile/src/sync/__tests__/workoutMailboxValidator.test.ts. */
 class WorkoutMailboxValidatorTest {
     private val validJson = Resources.json("fixtures/workout-mailbox.json")
     private val validMailbox: WorkoutMailbox =

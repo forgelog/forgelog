@@ -3,7 +3,7 @@ package dev.bishnoi.forgelog.wear.sync
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-// Wire shapes matching apps/mobile/src/db/repositories/sync.ts exactly
+// Wire shapes matching the phone's snapshot (apps/android core/db/repositories) exactly
 // (field names, snake_case where the phone's DB columns are snake_case) so
 // JSON round-trips without a translation layer on either side.
 

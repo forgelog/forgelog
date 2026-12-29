@@ -2,13 +2,13 @@ name: Release
 
 on:
   workflow_run:
-    workflows: [Mobile, Wear OS]
+    workflows: [Android, Wear OS]
     branches: [main]
     types: [completed]
 
 jobs:
   # workflow_run fires once per listed workflow, independently. Only proceed
-  # once *both* Mobile and Wear OS have succeeded for this commit — otherwise
+  # once *both* Android and Wear OS have succeeded for this commit — otherwise
   # the first one to finish would race ahead of the other's artifacts.
   check-ready:
     runs-on: ubuntu-latest
@@ -28,7 +28,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          mobile_run=$(gh api "repos/${{ github.repository }}/actions/workflows/mobile.yml/runs?head_sha=$HEAD_SHA&per_page=1")
+          mobile_run=$(gh api "repos/${{ github.repository }}/actions/workflows/android.yml/runs?head_sha=$HEAD_SHA&per_page=1")
           wear_run=$(gh api "repos/${{ github.repository }}/actions/workflows/wearos.yml/runs?head_sha=$HEAD_SHA&per_page=1")
 
           mobile_conclusion=$(echo "$mobile_run" | jq -r '.workflow_runs[0].conclusion // "missing"')
@@ -62,13 +62,14 @@ jobs:
       - name: Determine release version
         id: version
         run: |
-          VERSION=$(jq -r '.expo.version' apps/mobile/app.json)
+          VERSION=$(sed -nE 's/^ *versionName = "([^"]+)".*/\1/p' apps/android/app/build.gradle.kts)
+          [ -n "$VERSION" ]
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Download mobile debug APK
         uses: dawidd6/action-download-artifact@b6e2e70617bc3265edd6dab6c906732b2f1ae151 # v21
         with:
-          workflow: mobile.yml
+          workflow: android.yml
           run_id: ${{ needs.check-ready.outputs.mobile_run_id }}
           name: forgelog-debug-apk
           path: artifacts/mobile-debug
@@ -76,7 +77,7 @@ jobs:
       - name: Download mobile release APK
         uses: dawidd6/action-download-artifact@b6e2e70617bc3265edd6dab6c906732b2f1ae151 # v21
         with:
-          workflow: mobile.yml
+          workflow: android.yml
           run_id: ${{ needs.check-ready.outputs.mobile_run_id }}
           name: forgelog-release-apk
           path: artifacts/mobile-release
@@ -100,7 +101,7 @@ jobs:
       - name: Download mobile release AAB
         uses: dawidd6/action-download-artifact@b6e2e70617bc3265edd6dab6c906732b2f1ae151 # v21
         with:
-          workflow: mobile.yml
+          workflow: android.yml
           run_id: ${{ needs.check-ready.outputs.mobile_run_id }}
           name: forgelog-release-aab
           path: artifacts/mobile-release-aab

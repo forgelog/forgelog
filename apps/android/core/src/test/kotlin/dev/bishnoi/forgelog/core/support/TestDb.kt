@@ -15,7 +15,7 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.time.Clock
 
-/** The bundled catalog, read in place from apps/mobile/src/db (see core/build.gradle.kts). */
+/** The bundled catalog, read in place from the app's assets (see core/build.gradle.kts). */
 val TestSeedProvider: ExerciseSeedProvider = ExerciseSeedProvider {
     InputStreamReader(
         TestDb::class.java.classLoader.getResourceAsStream("exercises.seed.json")
