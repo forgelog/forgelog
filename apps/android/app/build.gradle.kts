@@ -129,6 +129,8 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+    // Desktop SQLite binaries, so screen tests use a real database without a device.
+    testRuntimeOnly(libs.androidx.sqlite.bundled.jvm)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.test.ext.junit)
     testImplementation(platform(libs.androidx.compose.bom))
