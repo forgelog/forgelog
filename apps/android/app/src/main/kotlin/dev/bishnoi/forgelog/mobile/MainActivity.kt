@@ -17,4 +17,9 @@ class MainActivity : ComponentActivity() {
             ForgeLogApp(container.services, container.themeModeStore, container.onboardingStatus)
         }
     }
+
+    override fun onStart() {
+        super.onStart()
+        (application as ForgeLogApplication).container.onUiStarted()
+    }
 }

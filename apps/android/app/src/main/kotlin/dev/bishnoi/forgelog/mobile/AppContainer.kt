@@ -2,10 +2,15 @@ package dev.bishnoi.forgelog.mobile
 
 import android.content.Context
 import dev.bishnoi.forgelog.core.db.MobileStore
+import dev.bishnoi.forgelog.core.sync.SyncStore
+import dev.bishnoi.forgelog.core.sync.WearSyncService
+import dev.bishnoi.forgelog.core.sync.WearSyncTransport
+import dev.bishnoi.forgelog.mobile.sync.WearDataLayerTransport
 import dev.bishnoi.forgelog.mobile.ui.navigation.OnboardingStatus
 import dev.bishnoi.forgelog.mobile.ui.theme.ThemeMode
 import dev.bishnoi.forgelog.mobile.ui.theme.ThemeModeStore
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -13,7 +18,10 @@ import kotlinx.coroutines.async
 import dev.bishnoi.forgelog.core.db.ThemeMode as StoredThemeMode
 
 /** Hand-wired dependencies. Creating it starts opening the database on a background thread. */
-class AppContainer(context: Context) {
+class AppContainer(
+    context: Context,
+    transport: WearSyncTransport = WearDataLayerTransport(context),
+) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -25,6 +33,37 @@ class AppContainer(context: Context) {
     }
 
     val services = AppServices { store.await() }
+
+    /** The one watch sync service: the UI and the listener service both go through it. */
+    val wearSync = WearSyncService(
+        store = object : SyncStore {
+            override suspend fun getSnapshot() = services.store().sync.getSnapshot()
+
+            override suspend fun applyWatchWorkoutMailbox(rawMailbox: kotlinx.serialization.json.JsonElement) =
+                services.store().sync.applyWatchWorkoutMailbox(rawMailbox)
+
+            override suspend fun getDesiredWorkoutMailbox() = services.store().sync.getDesiredWorkoutMailbox()
+        },
+        transport = transport,
+        signal = services.mailboxSignal,
+        scope = scope,
+    )
+
+    private val uiStartedBefore = AtomicBoolean(false)
+
+    /**
+     * Call from every activity start. The first one starts watch sync (which refreshes from the
+     * watch itself) and publishes the reference snapshot; each later one, i.e. returning to the
+     * foreground, refreshes the mailbox. Only schedules background work.
+     */
+    fun onUiStarted() {
+        if (uiStartedBefore.compareAndSet(false, true)) {
+            wearSync.start()
+            wearSync.requestSnapshotPublish()
+        } else {
+            wearSync.requestRefresh()
+        }
+    }
 
     val onboardingStatus = OnboardingStatus { services.store().profile.hasCompletedOnboarding() }
 
