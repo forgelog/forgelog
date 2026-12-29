@@ -49,24 +49,49 @@ jobs:
   release:
     needs: check-ready
     if: needs.check-ready.outputs.ready == 'true'
+    # One at a time, so two runs for the same version cannot both find it unpublished.
+    concurrency:
+      group: release
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
       actions: read
       contents: write
     steps:
-      - name: Checkout
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-        with:
-          persist-credentials: false
-
+      # A published version never changes: merges to main only release once versionName is raised.
       - name: Determine release version
         id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          VERSION=$(sed -nE 's/^ *versionName = "([^"]+)".*/\1/p' apps/android/app/build.gradle.kts)
+          set -euo pipefail
+          # Reads the built commit's files through the API, so this job never checks out code.
+          version_of() {
+            gh api -H "Accept: application/vnd.github.raw+json" \
+              "repos/$GITHUB_REPOSITORY/contents/apps/$1/app/build.gradle.kts?ref=$HEAD_SHA" |
+              sed -nE 's/^ *versionName = "([^"]+)".*/\1/p'
+          }
+          VERSION=$(version_of android)
           [ -n "$VERSION" ]
+          WEAR_VERSION=$(version_of wearos)
+          if [ "$VERSION" != "$WEAR_VERSION" ]; then
+            echo "::error::Phone is $VERSION but watch is $WEAR_VERSION"
+            exit 1
+          fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
+          # Read the whole list so that an API failure stops the job instead of looking like "not published".
+          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.draft | not) | .tag_name')
+          if grep -Fxq "v$VERSION" <<< "$tags"; then
+            echo "v$VERSION is already published; nothing to do."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Download mobile debug APK
+        if: steps.version.outputs.publish == 'true'
         uses: dawidd6/action-download-artifact@b6e2e70617bc3265edd6dab6c906732b2f1ae151 # v21
         with:
           workflow: android.yml
@@ -75,6 +100,7 @@ jobs:
           path: artifacts/mobile-debug
 
       - name: Download mobile release APK
+        if: steps.version.outputs.publish == 'true'
         uses: dawidd6/action-download-artifact@b6e2e70617bc3265edd6dab6c906732b2f1ae151 # v21
         with:
           workflow: android.yml
@@ -83,6 +109,7 @@ jobs:
           path: artifacts/mobile-release
 
       - name: Download wear OS debug APK
+        if: steps.version.outputs.publish == 'true'
         uses: dawidd6/action-download-artifact@b6e2e70617bc3265edd6dab6c906732b2f1ae151 # v21
         with:
           workflow: wearos.yml
@@ -91,6 +118,7 @@ jobs:
           path: artifacts/wear-debug
 
       - name: Download wear OS release APK
+        if: steps.version.outputs.publish == 'true'
         uses: dawidd6/action-download-artifact@b6e2e70617bc3265edd6dab6c906732b2f1ae151 # v21
         with:
           workflow: wearos.yml
@@ -99,6 +127,7 @@ jobs:
           path: artifacts/wear-release
 
       - name: Download mobile release AAB
+        if: steps.version.outputs.publish == 'true'
         uses: dawidd6/action-download-artifact@b6e2e70617bc3265edd6dab6c906732b2f1ae151 # v21
         with:
           workflow: android.yml
@@ -107,6 +136,7 @@ jobs:
           path: artifacts/mobile-release-aab
 
       - name: Download wear OS release AAB
+        if: steps.version.outputs.publish == 'true'
         uses: dawidd6/action-download-artifact@b6e2e70617bc3265edd6dab6c906732b2f1ae151 # v21
         with:
           workflow: wearos.yml
@@ -115,23 +145,29 @@ jobs:
           path: artifacts/wear-release-aab
 
       - name: Flatten and rename APKs/AABs
+        if: steps.version.outputs.publish == 'true'
         run: |
           mkdir -p release-apks
-          [ -f artifacts/mobile-debug/app-debug.apk ] && cp artifacts/mobile-debug/app-debug.apk release-apks/forgelog-mobile-debug.apk
-          [ -f artifacts/mobile-release/app-release.apk ] && cp artifacts/mobile-release/app-release.apk release-apks/forgelog-mobile-release.apk
-          [ -f artifacts/wear-debug/app-debug.apk ] && cp artifacts/wear-debug/app-debug.apk release-apks/forgelog-wear-debug.apk
-          [ -f artifacts/wear-release/app-release.apk ] && cp artifacts/wear-release/app-release.apk release-apks/forgelog-wear-release.apk
-          [ -f artifacts/mobile-release-aab/app-release.aab ] && cp artifacts/mobile-release-aab/app-release.aab release-apks/forgelog-mobile-release.aab
-          [ -f artifacts/wear-release-aab/app-release.aab ] && cp artifacts/wear-release-aab/app-release.aab release-apks/forgelog-wear-release.aab
+          cp artifacts/mobile-debug/app-debug.apk release-apks/forgelog-mobile-debug.apk
+          cp artifacts/mobile-release/app-release.apk release-apks/forgelog-mobile-release.apk
+          cp artifacts/wear-debug/app-debug.apk release-apks/forgelog-wear-debug.apk
+          cp artifacts/wear-release/app-release.apk release-apks/forgelog-wear-release.apk
+          cp artifacts/mobile-release-aab/app-release.aab release-apks/forgelog-mobile-release.aab
+          cp artifacts/wear-release-aab/app-release.aab release-apks/forgelog-wear-release.aab
           ls -la release-apks
 
+      # Uploads to a draft and publishes it only once every file is up; a failed upload removes the
+      # draft, so running the workflow again starts over.
       - name: Publish release
-        uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1.21.0
-        with:
-          tag: v${{ steps.version.outputs.version }}
-          name: v${{ steps.version.outputs.version }}
-          body: Build from main at ${{ github.sha }}.
-          artifacts: release-apks/*.apk,release-apks/*.aab
-          allowUpdates: true
-          makeLatest: true
-          commit: main
+        if: steps.version.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.version.outputs.version }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          gh release create "v$VERSION" release-apks/* \
+            --target "$HEAD_SHA" \
+            --title "v$VERSION" \
+            --notes "Build from main at $HEAD_SHA." \
+            --latest
