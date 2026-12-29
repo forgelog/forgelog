@@ -69,11 +69,26 @@ class WorkoutViewModelsTest {
             withTimeout(5_000) { viewModel.prEvent.first() }
         }
 
-        viewModel.markDone("s1")
+        viewModel.setDone("s1", true)
 
         assertEquals(true, withTimeout(5_000) { viewModel.uiState.first { it.sets.first().completed } }
             .sets.first().completed)
         assertEquals(listOf(RecordType.MAX_WEIGHT), event.await())
+    }
+
+    @Test
+    fun `a set marked done by mistake can be reopened`() = runBlocking {
+        fixture.seedReferenceState()
+        fixture.workouts.startWorkout("r1")
+        val viewModel = ExerciseDetailViewModel(fixture.workouts, "we1")
+        withTimeout(5_000) { viewModel.uiState.first { it.sets.size == 2 } }
+        viewModel.setDone("s1", true)
+        withTimeout(5_000) { viewModel.uiState.first { it.sets.first().completed } }
+
+        viewModel.setDone("s1", false)
+
+        val reopened = withTimeout(5_000) { viewModel.uiState.first { !it.sets.first().completed } }
+        assertEquals(listOf(false, false), reopened.sets.map { it.completed })
     }
 
     @Test
