@@ -58,7 +58,7 @@ class SchemaParityTest {
             assertEquals(ts, kotlin)
         } finally {
             tsDb.close()
-            for (suffix in listOf("", "-wal", "-shm", "-journal")) File(reference.path + suffix).delete()
+            for (suffix in listOf("", "-wal", "-shm", "-journal")) Files.deleteIfExists(File(reference.path + suffix).toPath())
         }
     }
 }

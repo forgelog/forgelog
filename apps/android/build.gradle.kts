@@ -5,3 +5,15 @@ plugins {
     alias(libs.plugins.kotlin.jvm) apply false
     alias(libs.plugins.kotlin.serialization) apply false
 }
+
+// After changing a dependency, refresh the lock files with:
+// ./gradlew :core:dependencies :app:dependencies --write-locks
+dependencyLocking {
+    lockAllConfigurations()
+}
+
+subprojects {
+    dependencyLocking {
+        lockAllConfigurations()
+    }
+}

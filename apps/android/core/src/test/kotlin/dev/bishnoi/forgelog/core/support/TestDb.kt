@@ -42,7 +42,7 @@ object TestDb {
     fun tempFile(): File = Files.createTempFile("forgelog-test", ".db").toFile().also { it.delete() }
 
     fun deleteDatabase(file: File) {
-        for (suffix in listOf("", "-wal", "-shm", "-journal")) File(file.path + suffix).delete()
+        for (suffix in listOf("", "-wal", "-shm", "-journal")) Files.deleteIfExists(File(file.path + suffix).toPath())
     }
 }
 

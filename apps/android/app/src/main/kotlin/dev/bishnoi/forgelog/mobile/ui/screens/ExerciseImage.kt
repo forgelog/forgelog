@@ -91,7 +91,7 @@ private class NetworkExerciseImageLoader(context: Context) : ExerciseImageLoader
     private fun memoryKey(url: String, targetPx: Int) = "$targetPx|$url"
 
     private suspend fun readBytes(url: String): ByteArray? {
-        val file = File(directory, sha1(url))
+        val file = File(directory, sha256(url))
         if (file.isFile) {
             try {
                 return file.readBytes()
@@ -126,8 +126,8 @@ private class NetworkExerciseImageLoader(context: Context) : ExerciseImageLoader
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
     }
 
-    private fun sha1(value: String): String =
-        MessageDigest.getInstance("SHA-1").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
+    private fun sha256(value: String): String =
+        MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
 }
 
 @Volatile
