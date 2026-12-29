@@ -1,3 +1,11 @@
+// Locks the build tools themselves (the Android and Kotlin plugins and what they depend on).
+buildscript {
+    dependencyLocking {
+        lockAllConfigurations()
+        lockFile = file("gradle.lockfile")
+    }
+}
+
 plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.kotlin.android) apply false
@@ -7,7 +15,7 @@ plugins {
 }
 
 // After changing a dependency, refresh the lock files with:
-// ./gradlew :core:dependencies :app:dependencies --write-locks
+// ./gradlew buildEnvironment :core:dependencies :app:dependencies --write-locks
 dependencyLocking {
     lockAllConfigurations()
 }
