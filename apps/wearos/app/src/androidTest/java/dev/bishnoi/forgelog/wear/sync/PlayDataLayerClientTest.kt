@@ -24,15 +24,19 @@ class PlayDataLayerClientTest {
         val payload = PayloadCodec.encode("""{"hello":"watch"}""")
 
         client.put(path, payload)
-        val written = client.items(path).single { it.path == path }
+        val written = client.itemsAt(path).single()
 
         assertEquals(client.localNodeId(), written.nodeId)
         assertArrayEquals(payload, written.payload)
 
+        // Both kinds of query: the sync code relies on a prefix query leaving out the prefix itself.
+        assertEquals(listOf(path), client.itemsUnder("/forgelog-android-test/").map { it.path })
+        assertEquals(emptyList<String>(), client.itemsUnder(path).map { it.path })
+
         client.delete(path)
         client.delete(path)
 
-        assertFalse(client.items(path).any { it.path == path })
+        assertEquals(emptyList<String>(), client.itemsAt(path).map { it.path })
     }
 
     @Test

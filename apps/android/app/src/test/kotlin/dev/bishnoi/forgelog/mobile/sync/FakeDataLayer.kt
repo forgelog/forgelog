@@ -62,9 +62,9 @@ internal class FakeDataLayer(val localNode: String = "phone-node") : DataLayer {
         queries.incrementAndGet()
         val path = uri.path!!
         val found = synchronized(this) {
-            // Play Services finds nothing, without an error, unless the host is a node or the wildcard.
+            // As Play Services does it: a prefix query leaves out an item at exactly that path.
             entries.values.filter { uri.host == "*" || uri.host == it.host }
-                .filter { if (prefix) it.path.startsWith(path) else it.path == path }
+                .filter { if (prefix) it.path != path && it.path.startsWith(path) else it.path == path }
                 .map { item(it.host, it.path, it.data) }
         }
         return Tasks.forResult(

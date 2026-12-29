@@ -26,7 +26,7 @@ internal interface DataLayer {
 
     fun delete(uri: Uri): Task<*>
 
-    /** Items at [uri]; [prefix] matches every path that starts with it. */
+    /** Items at [uri], or with [prefix] those below it (Play Services leaves out one at exactly that path). */
     fun items(uri: Uri, prefix: Boolean): Task<ItemList>
 
     fun localNodeId(): Task<String>
@@ -122,7 +122,6 @@ internal class DataLayerItems(
         Uri.Builder().scheme("wear").authority(host).path(path).build()
 
     private companion object {
-        /** A query without a host finds nothing, and reports no error. */
         const val ANY_NODE = "*"
     }
 }

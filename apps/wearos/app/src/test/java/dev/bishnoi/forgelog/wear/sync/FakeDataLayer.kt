@@ -48,9 +48,14 @@ class FakeDataLayerClient(private val node: String, private val layer: FakeDataL
         layer.delete(node, path)
     }
 
-    override suspend fun items(pathPrefix: String): List<RemoteItem> {
+    override suspend fun itemsAt(path: String) = query { it == path }
+
+    // As Play Services does it: a prefix query leaves out an item at exactly that path.
+    override suspend fun itemsUnder(pathPrefix: String) = query { it != pathPrefix && it.startsWith(pathPrefix) }
+
+    private fun query(matches: (String) -> Boolean): List<RemoteItem> {
         failWith?.let { throw it }
-        return layer.items.filterKeys { it.second.startsWith(pathPrefix) }.map { (key, bytes) -> RemoteItem(key.second, key.first, bytes) }
+        return layer.items.filterKeys { matches(it.second) }.map { (key, bytes) -> RemoteItem(key.second, key.first, bytes) }
     }
 
     override suspend fun send(path: String): Int {

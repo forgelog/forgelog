@@ -50,15 +50,15 @@ class ReferenceSync(
     /** Reads every reference item the Data Layer holds, so an event missed while the app was stopped is only a delay. */
     suspend fun readAll() {
         guarded("Could not read the routine list") {
-            client.items(SyncPaths.ROUTINES).firstOrNull { it.path == SyncPaths.ROUTINES }?.text()?.let { onList(it) }
+            client.itemsAt(SyncPaths.ROUTINES).firstOrNull()?.text()?.let { onList(it) }
         }
         guarded("Could not read the routines") {
-            for (item in client.items(SyncPaths.ROUTINE_PREFIX)) {
+            for (item in client.itemsUnder(SyncPaths.ROUTINE_PREFIX)) {
                 guarded("Could not apply routine ${item.path}") { item.text()?.let { onRoutine(it) } }
             }
         }
         guarded("Could not read the profile") {
-            client.items(SyncPaths.PROFILE).firstOrNull { it.path == SyncPaths.PROFILE }?.text()?.let { onProfile(it) }
+            client.itemsAt(SyncPaths.PROFILE).firstOrNull()?.text()?.let { onProfile(it) }
         }
     }
 
@@ -69,7 +69,7 @@ class ReferenceSync(
             if (held[entry.id]?.listEntry()?.hash == entry.hash) continue
             guarded("Could not fetch routine ${entry.id}") {
                 val path = SyncPaths.routine(entry.id)
-                client.items(path).firstOrNull { it.path == path }?.text()?.let { onRoutine(it) }
+                client.itemsAt(path).firstOrNull()?.text()?.let { onRoutine(it) }
             }
         }
     }

@@ -30,11 +30,11 @@ class DataLayerTransport(
 
     override suspend fun readPeer(): PeerSnapshot {
         val prefix = SyncPaths.workoutPrefix(Writer.PHONE)
-        val workouts = call { client.items(prefix) }
+        val workouts = call { client.itemsUnder(prefix) }
             .filter { it.path.startsWith(prefix) && it.path.length > prefix.length }
             .associate { it.path.removePrefix(prefix) to payloadText(it) }
         val acksPath = SyncPaths.acks(Writer.PHONE)
-        val acks = call { client.items(acksPath) }.firstOrNull { it.path == acksPath }?.let(::payloadText)
+        val acks = call { client.itemsAt(acksPath) }.firstOrNull()?.let(::payloadText)
         return PeerSnapshot(workouts, acks)
     }
 
@@ -42,7 +42,7 @@ class DataLayerTransport(
         val prefix = SyncPaths.workoutPrefix(Writer.WATCH)
         // Another watch on the same phone uses the same paths: only this node's items are ours.
         val node = call { client.localNodeId() }
-        return call { client.items(prefix) }
+        return call { client.itemsUnder(prefix) }
             .filter { it.nodeId == node && it.path.startsWith(prefix) && it.path.length > prefix.length }
             .mapTo(HashSet()) { it.path.removePrefix(prefix) }
     }

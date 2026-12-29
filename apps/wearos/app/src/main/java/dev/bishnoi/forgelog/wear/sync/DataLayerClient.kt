@@ -16,8 +16,11 @@ interface DataLayerClient {
     /** Deletes this node's item at [path]; a missing one is not an error. */
     suspend fun delete(path: String)
 
-    /** All items, from any node, whose path starts with [pathPrefix]. */
-    suspend fun items(pathPrefix: String): List<RemoteItem>
+    /** The items at exactly [path], one per node that wrote it. */
+    suspend fun itemsAt(path: String): List<RemoteItem>
+
+    /** All items, from any node, below [pathPrefix]. An item at exactly that path is not included. */
+    suspend fun itemsUnder(pathPrefix: String): List<RemoteItem>
 
     /** Sends an empty message to every connected node and returns how many it was sent to. */
     suspend fun send(path: String): Int
