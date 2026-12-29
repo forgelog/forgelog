@@ -26,11 +26,11 @@ class PlayDataLayerClient(context: Context) : DataLayerClient {
     }
 
     override suspend fun delete(path: String) {
-        data.deleteDataItems(uri(path).buildUpon().authority(localNodeId()).build()).await()
+        data.deleteDataItems(uri(localNodeId(), path)).await()
     }
 
     override suspend fun items(pathPrefix: String): List<RemoteItem> {
-        val buffer = data.getDataItems(uri(pathPrefix), DataClient.FILTER_PREFIX).await { it.release() }
+        val buffer = data.getDataItems(uri(ANY_NODE, pathPrefix), DataClient.FILTER_PREFIX).await { it.release() }
         try {
             return buffer.map { item ->
                 val payload = runCatching { DataMapItem.fromDataItem(item).dataMap.getByteArray(PayloadCodec.KEY) }.getOrNull()
@@ -47,5 +47,11 @@ class PlayDataLayerClient(context: Context) : DataLayerClient {
         return nodes.size
     }
 
-    private fun uri(path: String): Uri = Uri.Builder().scheme(PutDataRequest.WEAR_URI_SCHEME).path(path).build()
+    private fun uri(host: String, path: String): Uri =
+        Uri.Builder().scheme(PutDataRequest.WEAR_URI_SCHEME).authority(host).path(path).build()
+
+    private companion object {
+        /** A query without a host finds nothing, and reports no error. */
+        const val ANY_NODE = "*"
+    }
 }

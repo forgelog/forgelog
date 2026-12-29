@@ -92,7 +92,7 @@ internal class DataLayerItems(
     }
 
     suspend fun read(path: String, prefix: Boolean): List<StoredItem> {
-        val buffer = awaitTask(dataLayer.value.items(uri(null, path), prefix), timeout) { it.release() }
+        val buffer = awaitTask(dataLayer.value.items(uri(ANY_NODE, path), prefix), timeout) { it.release() }
         try {
             return buffer.mapNotNull { item -> storedOrNull(item) }
         } finally {
@@ -118,8 +118,13 @@ internal class DataLayerItems(
         }
     }
 
-    private fun uri(host: String?, path: String): Uri =
-        Uri.Builder().scheme("wear").apply { if (host != null) authority(host) }.path(path).build()
+    private fun uri(host: String, path: String): Uri =
+        Uri.Builder().scheme("wear").authority(host).path(path).build()
+
+    private companion object {
+        /** A query without a host finds nothing, and reports no error. */
+        const val ANY_NODE = "*"
+    }
 }
 
 /**
