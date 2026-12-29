@@ -95,8 +95,9 @@ jobs:
           path: |
             ${{ env.ANDROID_HOME }}/emulator
             ${{ env.ANDROID_HOME }}/system-images/android-34/android-wear/x86_64
+            ~/.gradle/avd
             ~/.android/avd/gradle-managed
-          key: wear-gmd-api34-x86_64-v1
+          key: wear-gmd-api34-x86_64-v2
 
       - name: Install Android emulator
         if: steps.gmd-cache.outputs.cache-hit != 'true'
