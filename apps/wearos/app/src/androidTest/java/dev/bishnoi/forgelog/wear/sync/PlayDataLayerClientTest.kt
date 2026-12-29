@@ -14,7 +14,10 @@ import org.junit.runner.RunWith
 class PlayDataLayerClientTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val client = PlayDataLayerClient(context)
-    private val path = "/forgelog/v3/workout/watch/android-test"
+
+    // Not under the workout prefix: the app's own sync engine runs in this process and removes
+    // workout items it does not know.
+    private val path = "/forgelog-android-test/item"
 
     @Test
     fun anItemCanBeWrittenReadAndDeleted() = runBlocking {
