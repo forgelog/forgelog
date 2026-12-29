@@ -38,13 +38,16 @@ dependencies {
 
 // Keeps the module portable (it should be able to become Kotlin Multiplatform): main sources may
 // use only the Kotlin standard library, kotlinx.serialization and kotlinx.coroutines.
-val mainSources = fileTree("src/main") { include("**/*.kt") }
-val projectDirPath = projectDir.absolutePath
-val checkPortable by tasks.registering {
-    group = "verification"
-    description = "Fails when main sources use JVM or Android only APIs."
-    inputs.files(mainSources)
-    doLast {
+abstract class CheckPortableTask : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sourceFiles: ConfigurableFileCollection
+
+    @get:Input
+    abstract val projectDirPath: Property<String>
+
+    @TaskAction
+    fun check() {
         val banned = listOf(
             Regex("""\b(java|javax|android|androidx)\.[a-z]"""),
             Regex("""\bkotlin\.jvm\."""),
@@ -54,14 +57,15 @@ val checkPortable by tasks.registering {
             Regex("""\b(System|Thread|Math|Character|Integer|Runtime)\."""),
             Regex("""\.javaClass\b|::class\.java\b"""),
         )
+        val prefix = projectDirPath.get() + "/"
         val problems = mutableListOf<String>()
-        mainSources.forEach { file ->
+        sourceFiles.forEach { file ->
             // Blank out comments so prose can mention these names; keep line numbers.
             val text = file.readText().replace(Regex("""/\*[\s\S]*?\*/""")) { m -> "\n".repeat(m.value.count { it == '\n' }) }
             text.lines().forEachIndexed { index, line ->
                 val code = line.substringBefore("//")
                 if (banned.any { it.containsMatchIn(code) }) {
-                    problems += "${file.absolutePath.removePrefix(projectDirPath + "/")}:${index + 1}: ${line.trim()}"
+                    problems += "${file.absolutePath.removePrefix(prefix)}:${index + 1}: ${line.trim()}"
                 }
             }
         }
@@ -69,6 +73,13 @@ val checkPortable by tasks.registering {
             throw GradleException("Not portable:\n" + problems.joinToString("\n"))
         }
     }
+}
+
+val checkPortable by tasks.registering(CheckPortableTask::class) {
+    group = "verification"
+    description = "Fails when main sources use JVM or Android only APIs."
+    sourceFiles.from(fileTree("src/main") { include("**/*.kt") })
+    projectDirPath.set(projectDir.absolutePath)
 }
 tasks.named("check") { dependsOn(checkPortable) }
 tasks.named("test") { dependsOn(checkPortable) }

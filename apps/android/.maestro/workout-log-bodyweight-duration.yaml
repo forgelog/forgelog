@@ -1,0 +1,175 @@
+appId: dev.bishnoi.forgelog.mobile
+---
+- launchApp:
+    clearState: true
+- runFlow:
+    when:
+      visible: "Pixel Launcher isn't responding"
+    commands:
+      - tapOn: "Close app"
+- runFlow:
+    commands:
+      - extendedWaitUntil:
+          visible: "What should we call you?"
+          timeout: 60000
+      - tapOn:
+          id: "onboarding-name-input"
+      - inputText: "ForgeLog Tester"
+      - pressKey: back
+      - scrollUntilVisible:
+          element:
+            id: "onboarding-continue"
+          direction: DOWN
+      - tapOn:
+          id: "onboarding-continue"
+- extendedWaitUntil:
+    visible: "Workout"
+    timeout: 60000
+- tapOn:
+    id: "create-routine"
+- runFlow:
+    when:
+      visible: "Pixel Launcher isn't responding"
+    commands:
+      - tapOn: "Close app"
+- extendedWaitUntil:
+    visible: "Create Routine"
+    timeout: 60000
+- tapOn:
+    id: "routine-name-input"
+- inputText: "New Routine"
+- tapOn: "+ Add Exercise"
+- runFlow:
+    when:
+      visible: "Create Routine"
+    commands:
+      - tapOn:
+          id: "routine-add-exercise"
+- extendedWaitUntil:
+    visible: "Search exercises"
+    timeout: 60000
+- tapOn:
+    id: "exercise-search-input"
+- inputText: "Push-Up Wide"
+- extendedWaitUntil:
+    visible: "Select Push-Up Wide"
+    timeout: 60000
+- tapOn: "Select Push-Up Wide"
+- extendedWaitUntil:
+    visible: "Push-Up Wide"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "routine-exercise-0-add-set"
+    direction: DOWN
+- tapOn:
+    id: "routine-exercise-0-add-set"
+- tapOn:
+    id: "routine-set-0-0-reps"
+- inputText: "12"
+- scrollUntilVisible:
+    element:
+      id: "routine-add-exercise"
+    direction: DOWN
+- tapOn:
+    id: "routine-add-exercise"
+- runFlow:
+    when:
+      visible: "Create Routine"
+    commands:
+      - tapOn:
+          id: "routine-add-exercise"
+- extendedWaitUntil:
+    visible: "Search exercises"
+    timeout: 60000
+- tapOn:
+    id: "exercise-search-input"
+- inputText: "Plank"
+- extendedWaitUntil:
+    visible: "Select Plank"
+    timeout: 60000
+- tapOn: "Select Plank"
+- extendedWaitUntil:
+    visible: "Plank"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "routine-exercise-1-add-set"
+    direction: DOWN
+- tapOn:
+    id: "routine-exercise-1-add-set"
+- tapOn:
+    id: "routine-set-1-0-duration"
+- assertVisible:
+    id: "routine-set-1-0-duration"
+- inputText: "45"
+- tapOn: "Save"
+- extendedWaitUntil:
+    visible: "My Routines"
+    timeout: 60000
+- tapOn: "Start routine New Routine"
+- extendedWaitUntil:
+    visible: "New Routine"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "workout-set-0-0-reps"
+    direction: DOWN
+- tapOn:
+    id: "workout-set-0-0-complete"
+- runFlow:
+    when:
+      visible: "Complete set 1 for Push-Up Wide"
+    commands:
+      - tapOn:
+          id: "workout-set-0-0-complete"
+- runFlow:
+    when:
+      visible: "OK"
+    commands:
+      - tapOn: "OK"
+- runFlow:
+    when:
+      visible: "Skip"
+    commands:
+      - tapOn: "Skip"
+- scrollUntilVisible:
+    element:
+      id: "workout-set-1-0-duration"
+    direction: DOWN
+- tapOn:
+    id: "workout-set-1-0-duration"
+- assertVisible:
+    id: "workout-set-1-0-duration"
+- pressKey: back
+- tapOn:
+    id: "workout-set-1-0-complete"
+- runFlow:
+    when:
+      visible: "Complete set 1 for Plank"
+    commands:
+      - tapOn:
+          id: "workout-set-1-0-complete"
+- runFlow:
+    when:
+      visible: "OK"
+    commands:
+      - tapOn: "OK"
+- runFlow:
+    when:
+      visible: "Skip"
+    commands:
+      - tapOn: "Skip"
+- tapOn: "Finish"
+- extendedWaitUntil:
+    visible: "Finish workout"
+    timeout: 60000
+- tapOn:
+    id: "finish-without-routine"
+- extendedWaitUntil:
+    visible: "My Routines"
+    timeout: 60000
+- tapOn: "History"
+- extendedWaitUntil:
+    visible: "New Routine"
+    timeout: 60000
