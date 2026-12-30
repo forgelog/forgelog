@@ -1,6 +1,6 @@
 name: Play Store
 
-# The Release workflow starts this with closed-testing after it publishes a version. Going to
+# The Release workflow starts this with internal-testing after it publishes a version. Going to
 # production is always started by hand. Google Cloud trusts only this file on main.
 on:
   workflow_dispatch:
@@ -8,7 +8,7 @@ on:
       target:
         description: Where to release
         type: choice
-        options: [closed-testing, production]
+        options: [internal-testing, closed-testing, production]
         required: true
       version:
         description: Published version, for example 0.3.1
@@ -45,7 +45,7 @@ jobs:
           persist-credentials: false
 
       - name: Download app bundles
-        if: inputs.target == 'closed-testing'
+        if: inputs.target != 'production'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
