@@ -40,6 +40,7 @@
 
 - `data/contracts/README.md` is the protocol: read it before touching sync, and change it first.
 - `shared/sync` has the one implementation of records, merge rules and the sync engine, used by both apps as `:sync`. It is plain Kotlin with no Java or Android APIs so it can become Kotlin Multiplatform for iOS; `checkPortable` fails the build otherwise. Test it with `./gradlew :sync:check` from either app.
+- `e2e/phone-watch-sync` tests sync with the real apps on two paired emulators, including while disconnected. Its README has the full setup. Run it before a release that touches sync; it is not in CI.
 - Each app supplies only a `WorkoutStore` and a `PeerTransport`. Never merge or stamp workouts outside the shared module.
 - When a payload changes, update the README, `sync.schema.json`, `fixtures/v3` and the tests in `shared/sync` together, then both apps.
 
