@@ -1,7 +1,8 @@
 """Send a ForgeLog version to Google Play.
 
-closed-testing: upload the phone and watch bundles and release them to the closed testing tracks.
-production:     release the exact builds already in closed testing, without uploading anything.
+internal-testing: upload the phone and watch bundles and release them to the internal testing tracks.
+closed-testing:   the same for the closed testing tracks, reusing builds that are already uploaded.
+production:       release the exact builds already in testing, without uploading anything.
 
 Phone and watch go in one Play "edit", so they are reviewed together. Release notes are read from
 standard input, and bundles from the "bundles" folder.
@@ -28,7 +29,7 @@ FORM_FACTORS = {
     "phone": (1, "", "forgelog-mobile-release.aab"),
     "watch": (2, "wear:", "forgelog-wear-release.aab"),
 }
-# Tracks every app has; any other watch track is a closed testing one.
+# Tracks every app has; any other watch track is a closed testing one. "qa" is internal testing.
 STANDARD_TRACKS = {"production", "beta", "qa", "internal"}
 
 
@@ -62,11 +63,15 @@ def pick(version_codes, version, form_factor):
     return max((c for c in version_codes if is_build_of(c, version, form_factor)), default=None)
 
 
+def list_tracks(edit):
+    return request("GET", f"{edit}/tracks").get("tracks", [])
+
+
 def closed_testing_track(edit, prefix):
     if not prefix:
         return "alpha"
     # Play Console shows the watch track as "Alpha", but "wear:alpha" does not exist, so look it up.
-    names = [t["track"] for t in request("GET", f"{edit}/tracks").get("tracks", [])]
+    names = [t["track"] for t in list_tracks(edit)]
     closed = [n for n in names if n.startswith(prefix) and n.removeprefix(prefix) not in STANDARD_TRACKS]
     if len(closed) != 1:
         raise PlayError(f"Expected one closed testing track starting with {prefix}, but the tracks are {names}")
@@ -77,7 +82,7 @@ def track_path(edit, track):
     return f"{edit}/tracks/{urllib.parse.quote(track, safe=':')}"
 
 
-def closed_testing_code(edit, version, form_factor):
+def testing_code(edit, version, form_factor):
     digit, _, file_name = FORM_FACTORS[form_factor]
     uploaded = request("GET", f"{edit}/bundles").get("bundles", [])
     # A bundle can be uploaded only once, so a repeated run reuses it.
@@ -98,13 +103,14 @@ def closed_testing_code(edit, version, form_factor):
     return code
 
 
-def tested_code(edit, version, form_factor, closed_track):
-    digit = FORM_FACTORS[form_factor][0]
-    releases = request("GET", track_path(edit, closed_track)).get("releases", [])
+def tested_code(edit, version, form_factor):
+    digit, prefix, _ = FORM_FACTORS[form_factor]
+    # The form factor digit in versionCode tells phone and watch builds apart.
+    releases = [r for t in list_tracks(edit) if t["track"] != f"{prefix}production" for r in t.get("releases", [])]
     codes = [int(c) for r in releases if r["status"] == "completed" for c in r.get("versionCodes", [])]
     code = pick(codes, version, digit)
     if not code:
-        raise PlayError(f"{version} for {form_factor} is not in closed testing, so it cannot go to production")
+        raise PlayError(f"{version} for {form_factor} is not in testing, so it cannot go to production")
     return code
 
 
@@ -113,11 +119,11 @@ def release(target, version, notes, restart_review, dry_run):
     committed = False
     try:
         for form_factor, (_, prefix, _) in FORM_FACTORS.items():
-            closed_track = closed_testing_track(edit, prefix)
             if target == "production":
-                code, track = tested_code(edit, version, form_factor, closed_track), f"{prefix}production"
+                code, track = tested_code(edit, version, form_factor), f"{prefix}production"
             else:
-                code, track = closed_testing_code(edit, version, form_factor), closed_track
+                track = f"{prefix}qa" if target == "internal-testing" else closed_testing_track(edit, prefix)
+                code = testing_code(edit, version, form_factor)
             request("PUT", track_path(edit, track), {
                 "track": track,
                 "releases": [{
@@ -135,7 +141,9 @@ def release(target, version, notes, restart_review, dry_run):
         behavior = "CANCEL_IN_REVIEW_AND_SUBMIT" if restart_review else "ERROR_IF_IN_REVIEW"
         request("POST", f"{edit}:commit?changesInReviewBehavior={behavior}")
         committed = True
-        print(f"Sent {version} to {target}. Once approved, publish it from Publishing overview in Play Console.")
+        print(f"Sent {version} to {target}.")
+        if target != "internal-testing":
+            print("Once approved, publish it from Publishing overview in Play Console.")
     finally:
         if not committed:
             try:
@@ -146,7 +154,7 @@ def release(target, version, notes, restart_review, dry_run):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("target", choices=["closed-testing", "production"])
+    parser.add_argument("target", choices=["internal-testing", "closed-testing", "production"])
     parser.add_argument("version")
     parser.add_argument("--restart-review", action="store_true")
     parser.add_argument("--dry-run", action="store_true")

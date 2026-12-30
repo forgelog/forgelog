@@ -182,16 +182,16 @@ jobs:
             --latest
 
   # Its own job, so that "Re-run failed jobs" can retry it after the version is published.
-  closed-testing:
+  internal-testing:
     needs: release
     if: needs.release.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
       actions: write
     steps:
-      - name: Start closed testing on Google Play
+      - name: Start internal testing on Google Play
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.release.outputs.version }}
-        run: gh workflow run play-store.yml --ref main -f target=closed-testing -f version="$VERSION"
+        run: gh workflow run play-store.yml --ref main -f target=internal-testing -f version="$VERSION"

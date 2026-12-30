@@ -6,7 +6,7 @@ How ForgeLog's automatic Google Play releases were set up, so the setup can be r
 
 `.github/workflows/play-store.yml` signs in to Google and `.github/scripts/play_store.py` sends the phone and watch builds to Google Play. No Google password or key is stored: on each run GitHub proves which repository and workflow is running, and Google gives it short-lived access to a robot user (service account).
 
-This guide assumes that the app already exists in Play Console, with its store listing and its phone and Wear OS closed testing tracks set up.
+This guide assumes that the app already exists in Play Console, with its store listing and its phone and Wear OS tracks set up. For internal testing, tick your tester list under Test and release > Internal testing > Testers. Phone and Wear OS each have their own page; switch between them at the top.
 
 ## Setup
 
@@ -83,7 +83,7 @@ In the repository, go to Settings > Secrets and variables > Actions > Variables:
 
 ### 8. Check it
 
-Run the Play Store workflow on `main` with `dry_run` ticked, `closed-testing`, and a version that is already published on GitHub. It prepares the release with Google (uploading the builds if Google doesn't have them yet) and checks it, then discards it. Nothing is sent for review or released.
+Run the Play Store workflow on `main` with `dry_run` ticked, `internal-testing`, and a version that is already published on GitHub. It prepares the release with Google (uploading the builds if Google doesn't have them yet) and checks it, then discards it. Nothing is sent for review or released.
 
 ## Signing key
 
@@ -116,10 +116,12 @@ If the upload key is lost, the app is not: Google holds the key that signs what 
 ## Releasing
 
 1. In a PR, set the same new `versionName` in both apps' `build.gradle.kts`, and give each app its own `versionCode`: target SDK, then `1` for phone or `2` for watch, then two digits each for major, minor and patch (1.2.3 is `010203`). With target SDK 36, version 0.3.1 is `361000301` on the phone and `362000301` on the watch. Also add `release-notes/<version>.txt` (500 characters at most, shown to users).
-2. Merge it. GitHub publishes the release and sends phone and watch to closed testing.
-3. When Google approves it, press Publish in Play Console > Publishing overview. Managed publishing is on, so nothing goes out before that. Publish releases everything that is approved and waiting, so check the list first.
-4. For production, go to Actions > Play Store > Run workflow, and choose `production` and the version. It releases the build that is already in closed testing.
-5. When Google approves that, press Publish again.
+2. Merge it. GitHub publishes the release and sends phone and watch to internal testing.
+3. Install it from Google Play on a phone and watch, and try it. Internal testing usually needs no review and no Publish. The first time, each tester opens the link under Internal testing > Testers > Copy link and accepts.
+4. For production, go to Actions > Play Store > Run workflow, and choose `production` and the version. It releases the exact build that was tested.
+5. When Google approves it, press Publish in Play Console > Publishing overview. Managed publishing is on, so nothing goes out before that. Publish releases everything that is approved and waiting, so check the list first.
+
+`closed-testing` is there for outside testers. It works like `production`: Google reviews it, then you press Publish.
 
 ## If something goes wrong
 
@@ -127,7 +129,7 @@ If the upload key is lost, the app is not: Google holds the key that signs what 
 |---|---|
 | Release notes file is missing | Add `release-notes/<version>.txt` in a PR and merge it. The Release workflow then starts again by itself. If you had started Play Store by hand, run it again after the merge. |
 | Google is already reviewing changes | Wait and run Play Store again, or tick `restart_review` to cancel that review and start over. |
-| Version is not in closed testing | Run the workflow with `closed-testing` first. |
+| Version is not in testing | Run the workflow with `internal-testing` first. |
 | Sign-in to Google fails | Check that the workflow ran on `main` and that `play-store.yml` was not renamed or moved. If the file or repository was renamed or moved, update the condition in step 4. If the repository ID changed, update step 5 too. |
 | Expected one closed testing track | The error lists the tracks Google has. The script expects exactly one closed testing track for the watch. Google's name for it is `wear:Alpha`, with a capital A, while the phone's is `alpha`. |
 
