@@ -29,8 +29,9 @@ FORM_FACTORS = {
     "phone": (1, "", "forgelog-mobile-release.aab"),
     "watch": (2, "wear:", "forgelog-wear-release.aab"),
 }
-# Tracks every app has; any other watch track is a closed testing one. "qa" is internal testing.
-STANDARD_TRACKS = {"production", "beta", "qa", "internal"}
+# Tracks every app has; any other watch track is a closed testing one.
+INTERNAL_TRACKS = ("internal", "qa")  # Google documents "qa", but this app has no such track
+STANDARD_TRACKS = {"production", "beta", *INTERNAL_TRACKS}
 
 
 class PlayError(Exception):
@@ -65,6 +66,14 @@ def pick(version_codes, version, form_factor):
 
 def list_tracks(edit):
     return request("GET", f"{edit}/tracks").get("tracks", [])
+
+
+def internal_testing_track(edit, prefix):
+    names = [t["track"] for t in list_tracks(edit)]
+    for name in INTERNAL_TRACKS:
+        if prefix + name in names:
+            return prefix + name
+    raise PlayError(f"Expected an internal testing track starting with {prefix!r}, but the tracks are {names}")
 
 
 def closed_testing_track(edit, prefix):
@@ -122,7 +131,8 @@ def release(target, version, notes, restart_review, dry_run):
             if target == "production":
                 code, track = tested_code(edit, version, form_factor), f"{prefix}production"
             else:
-                track = f"{prefix}qa" if target == "internal-testing" else closed_testing_track(edit, prefix)
+                find_track = internal_testing_track if target == "internal-testing" else closed_testing_track
+                track = find_track(edit, prefix)
                 code = testing_code(edit, version, form_factor)
             request("PUT", track_path(edit, track), {
                 "track": track,
