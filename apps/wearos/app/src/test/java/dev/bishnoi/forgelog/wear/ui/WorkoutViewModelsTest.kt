@@ -2,6 +2,7 @@ package dev.bishnoi.forgelog.wear.ui
 
 import dev.bishnoi.forgelog.wear.application.FinishWorkout
 import dev.bishnoi.forgelog.wear.data.WearRepositoryTestFixture
+import dev.bishnoi.forgelog.wear.data.phoneStartedWorkout
 import dev.bishnoi.forgelog.wear.logic.RecordType
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -120,6 +121,32 @@ class WorkoutViewModelsTest {
         val unknown = CompletableDeferred<Unit>()
         WorkoutOverviewViewModel(fixture.workouts, FinishWorkout(fixture.workouts), "dropped").finishWorkout { unknown.complete(Unit) }
         withTimeout(5_000) { unknown.await() }
+    }
+
+    @Test
+    fun `screens stay on their workout when the phone starts a newer one`() = runBlocking {
+        fixture.seedReferenceState()
+        val first = fixture.clock.get().toEpochMilli()
+        fixture.store.mergePeer(phoneStartedWorkout("older", startedAtMs = first))
+        // Opening it is enough: it was not started on the watch.
+        val overview = WorkoutOverviewViewModel(fixture.workouts, FinishWorkout(fixture.workouts), "older")
+        val detail = ExerciseDetailViewModel(fixture.workouts, "older-e1")
+        withTimeout(5_000) { fixture.workouts.state.first { it.inUseId == "older" } }
+
+        fixture.store.mergePeer(phoneStartedWorkout("newer", startedAtMs = first + 5_000))
+
+        assertEquals("older", fixture.workouts.currentActiveWorkout()?.id)
+        withTimeout(5_000) { overview.exercises.first { it.size == 1 } }
+        withTimeout(5_000) { detail.uiState.first { it.sets.size == 2 } }
+        detail.setDone("older-s1", true)
+        withTimeout(5_000) { overview.exercises.first { it.single().completedSets == 1 } }
+        assertEquals(false, overview.isGone.first())
+        assertEquals(false, detail.isGone.first())
+
+        val finished = CompletableDeferred<Unit>()
+        overview.finishWorkout { finished.complete(Unit) }
+        withTimeout(5_000) { finished.await() }
+        assertEquals("newer", fixture.workouts.currentActiveWorkout()?.id)
     }
 
     @Test

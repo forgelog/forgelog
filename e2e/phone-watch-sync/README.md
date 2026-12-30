@@ -10,7 +10,7 @@ The script only accepts emulators, because its tests erase ForgeLog's data.
 |---|---|---|
 | Finish | A set is ticked on the phone, a different one on the watch, and the watch finishes | The workout is in the phone's history once, with both sets |
 | Discard | The phone discards the workout | It goes away on the watch and is not in the history |
-| Two workouts | A different workout is started on each | The newer one shows first, then the older one, and both end up in the history |
+| Two workouts | A different workout is started on each | Both devices stay on their own workout. The phone announces the other one, lists both, and can switch between them. The watch shows the other one once its own is finished. Both end up in the history |
 
 Emulators cannot show real Bluetooth dropping out, or a watch sleeping to save battery. Check those on real devices.
 

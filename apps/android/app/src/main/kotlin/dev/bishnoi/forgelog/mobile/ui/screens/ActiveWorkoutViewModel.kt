@@ -84,7 +84,11 @@ data class ExerciseView(
 )
 
 @Immutable
-data class PersonalRecordNotice(val id: Int, val title: String, val detail: String)
+enum class WorkoutNoticeKind { PersonalRecord, OtherWorkout }
+
+/** A short message over the workout that goes away by itself. */
+@Immutable
+data class WorkoutNotice(val id: Int, val kind: WorkoutNoticeKind, val title: String, val detail: String)
 
 @Immutable
 data class ExerciseOptionsState(
@@ -104,7 +108,7 @@ data class ActiveWorkoutUiState(
     val preparingFinish: Boolean = false,
     val exerciseOptions: ExerciseOptionsState? = null,
     val finishSheet: FinishWorkoutSheetState? = null,
-    val recordNotice: PersonalRecordNotice? = null,
+    val notice: WorkoutNotice? = null,
     /** Pending `Alert.alert` calls; the first one is on screen. */
     val alerts: List<ForgeAlertState> = emptyList(),
 )
@@ -346,7 +350,10 @@ class ActiveWorkoutViewModel(
     private val reloadRequestId = AtomicLong(0)
     private val rollbackCount = AtomicInteger(0)
     private val reorderPending = AtomicBoolean(false)
-    private var recordNoticeId = 0
+    private var noticeId = 0
+
+    /** The active workouts seen so far, to tell when the watch brings another. Null until first read. */
+    private var knownWorkoutIds: Set<String>? = null
 
     @Volatile
     private var focused = false
@@ -363,6 +370,7 @@ class ActiveWorkoutViewModel(
         unsubscribeSync = services.syncSignal.subscribeApplied {
             viewModelScope.launch { onMailboxApplied() }
         }
+        viewModelScope.launch { readKnownWorkouts() }
     }
 
     override fun onCleared() {
@@ -454,12 +462,33 @@ class ActiveWorkoutViewModel(
         }
     }
 
+    private suspend fun readKnownWorkouts() {
+        try {
+            val ids = services.store().workouts.listActive().map { it.id }.toSet()
+            if (knownWorkoutIds == null) knownWorkoutIds = ids
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The workout's own load reports a database problem.
+        }
+    }
+
+    /** Leaves only if this workout was closed. Another one arriving from the watch is just announced. */
     private suspend fun onMailboxApplied() {
         try {
-            val active = services.store().workouts.getActive()
-            if (active?.id != workoutId) {
+            val active = services.store().workouts.listActive()
+            val known = knownWorkoutIds
+            knownWorkoutIds = active.map { it.id }.toSet()
+            if (active.none { it.id == workoutId }) {
                 if (focused) eventChannel.trySend(ActiveWorkoutEvent.GoBack) else exitWhenFocused = true
                 return
+            }
+            active.firstOrNull { known != null && it.id != workoutId && it.id !in known }?.let {
+                showNotice(
+                    WorkoutNoticeKind.OtherWorkout,
+                    "${it.name} was also started on your watch",
+                    "Switch to it from the Workout tab",
+                )
             }
             reload(showLoading = false)
         } catch (e: CancellationException) {
@@ -789,15 +818,19 @@ class ActiveWorkoutViewModel(
         }
     }
 
-    // ---- personal record toast ----
+    // ---- toast ----
 
     private fun showRecordToast(events: List<PersonalRecordEvent>) {
         val (title, detail) = noticeTextFor(events)
-        val id = synchronized(this) { ++recordNoticeId }
-        _ui.update { it.copy(recordNotice = PersonalRecordNotice(id, title, detail)) }
+        showNotice(WorkoutNoticeKind.PersonalRecord, title, detail)
     }
 
-    fun recordToastHidden(noticeId: Int) {
-        _ui.update { if (it.recordNotice?.id == noticeId) it.copy(recordNotice = null) else it }
+    private fun showNotice(kind: WorkoutNoticeKind, title: String, detail: String) {
+        val id = synchronized(this) { ++noticeId }
+        _ui.update { it.copy(notice = WorkoutNotice(id, kind, title, detail)) }
+    }
+
+    fun noticeHidden(id: Int) {
+        _ui.update { if (it.notice?.id == id) it.copy(notice = null) else it }
     }
 }

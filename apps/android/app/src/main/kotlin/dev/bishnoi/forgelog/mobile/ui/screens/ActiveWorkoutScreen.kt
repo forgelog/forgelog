@@ -232,11 +232,11 @@ private fun WorkoutContent(
             ExerciseList(vm = vm, actions = actions, onAddExercise = onAddExercise)
         }
 
-        ui.recordNotice?.let { notice ->
-            PersonalRecordToast(
+        ui.notice?.let { notice ->
+            WorkoutToast(
                 notice = notice,
                 top = { if (toastTop < 0) with(density) { 128.dp.roundToPx() } else toastTop },
-                onHidden = vm::recordToastHidden,
+                onHidden = vm::noticeHidden,
             )
         }
 
@@ -524,12 +524,13 @@ private fun ExerciseOptionsSheet(
  * (new id) restarts the whole thing. Animated in the draw phase only: nothing recomposes.
  */
 @Composable
-private fun PersonalRecordToast(notice: PersonalRecordNotice, top: () -> Int, onHidden: (Int) -> Unit) {
+private fun WorkoutToast(notice: WorkoutNotice, top: () -> Int, onHidden: (Int) -> Unit) {
     val c = ForgeTheme.colors
     val density = LocalDensity.current
     val opacity = remember { Animatable(0f) }
     val translateY = remember { Animatable(-12f) }
     val currentOnHidden = rememberUpdatedState(onHidden)
+    val isRecord = notice.kind == WorkoutNoticeKind.PersonalRecord
 
     LaunchedEffect(notice.id) {
         opacity.snapTo(0f)
@@ -567,13 +568,13 @@ private fun PersonalRecordToast(notice: PersonalRecordNotice, top: () -> Int, on
                     contentDescription = "${notice.title}. ${notice.detail}"
                     liveRegion = LiveRegionMode.Polite
                 }
-                .testTag("personal-record-toast")
+                .testTag(if (isRecord) "personal-record-toast" else "other-workout-toast")
                 .padding(12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(34.dp).background(c.accent, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(IconName.TROPHY_OUTLINE, size = 18.dp, color = c.bg)
+                Icon(if (isRecord) IconName.TROPHY_OUTLINE else IconName.DUMBBELL, size = 18.dp, color = c.bg)
             }
             Column(Modifier.weight(1f)) {
                 ForgeText(text = notice.title, color = c.fg, fontSize = 15.sp, fontWeight = FontWeight.Bold)

@@ -121,6 +121,14 @@ data class RecordMeasurementsInput(
     val values: List<MeasurementValueInput>,
 )
 
+/** One workout in progress, for choosing between them. */
+data class ActiveWorkoutSummary(
+    val id: String,
+    val name: String,
+    val startedAtMs: Long,
+    val completedSets: Int,
+)
+
 data class RoutineSummary(
     val id: String,
     val name: String,

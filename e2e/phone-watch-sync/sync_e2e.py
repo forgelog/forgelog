@@ -331,7 +331,7 @@ def test_discard():
 
 
 def test_two_workouts():
-    """A different workout on each while apart: the newer one shows first, and both are kept."""
+    """A different workout on each while apart: each stays on its own, and the phone can switch."""
     cut()
     start_on_phone("Push Day")
     phone.tap(f"Complete set 1 for {BENCH}")
@@ -340,12 +340,23 @@ def test_two_workouts():
     watch.tap("Start Workout")
     tick_on_watch(SQUAT)
     join()
-    phone.see("Resume Workout", 60)
-    phone.tap("Resume Workout")
+    phone.see("Leg Day was also started on your watch*", 60)
+    phone.see(f"Uncomplete set 1 for {BENCH}")  # still on its own workout
+    phone.back()
+    phone.see("Workouts in progress")
+    phone.tap("Resume workout Leg Day")
     phone.see(f"Uncomplete set 1 for {SQUAT}")
-    finish_on_phone()
-    phone.tap("Resume Workout")
+    phone.back()
+    phone.tap("Resume workout Push Day")
     phone.see(f"Uncomplete set 1 for {BENCH}")
+    watch.see("1/3 sets")  # choosing on the phone does not move the watch
+    watch.scroll_to("Finish Workout")
+    watch.tap("Finish Workout")
+    watch.see("Resume Workout")
+    watch.see("Push Day")
+    phone.back()
+    phone.see("Resume Workout", 60)  # one left, so no list
+    phone.tap("Resume Workout")
     finish_on_phone()
     phone.see("Start Empty Workout")
     watch.gone("Resume Workout", 60)

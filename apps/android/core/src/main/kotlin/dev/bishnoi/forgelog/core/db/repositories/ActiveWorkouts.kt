@@ -1,5 +1,6 @@
 package dev.bishnoi.forgelog.core.db.repositories
 
+import dev.bishnoi.forgelog.core.db.ActiveWorkoutSummary
 import dev.bishnoi.forgelog.core.db.DatabaseExecutor
 import dev.bishnoi.forgelog.core.db.LoggedSetValueUpdate
 import dev.bishnoi.forgelog.core.db.Opt
@@ -62,6 +63,17 @@ object ActiveWorkouts {
     )
 
     suspend fun getActive(db: DatabaseExecutor): Workout? = WorkoutRecords.current(db)?.let { row(it.materialize()) }
+
+    /** Every workout in progress, most recently started first. There can be two after one was started on each device. */
+    suspend fun listActive(db: DatabaseExecutor): List<ActiveWorkoutSummary> = WorkoutRecords.active(db).map { record ->
+        val workout = record.materialize()
+        ActiveWorkoutSummary(
+            id = workout.workoutId,
+            name = workout.name,
+            startedAtMs = workout.startedAtMs,
+            completedSets = workout.exercises.sumOf { exercise -> exercise.sets.count { it.completed } },
+        )
+    }
 
     suspend fun getDetail(db: DatabaseExecutor, workoutId: String): WorkoutDetail? {
         val record = WorkoutRecords.find(db, workoutId) ?: return Workouts.getWorkoutDetail(db, workoutId)

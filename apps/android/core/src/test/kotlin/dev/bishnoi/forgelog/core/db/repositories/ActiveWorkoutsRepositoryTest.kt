@@ -139,6 +139,24 @@ class ActiveWorkoutsRepositoryTest {
     }
 
     @Test
+    fun `lists every workout in progress with its completed sets, newest first`() = runBlocking<Unit> {
+        WorkoutRecords.save(db, record("early", startedAtMs = 1000))
+        WorkoutRecords.save(db, record("late", startedAtMs = 2000))
+        WorkoutRecords.save(db, record("closed", startedAtMs = 3000))
+        ActiveWorkouts.discard(db, "closed", 3001)
+        val exerciseId = db.first("SELECT id FROM exercises LIMIT 1") { it.text(0) }!!
+        val exercise = ActiveWorkouts.addExercise(db, "early", exerciseId, 4000)
+        val done = ActiveWorkouts.addSet(db, exercise.id, nowMs = 4001)
+        ActiveWorkouts.addSet(db, exercise.id, nowMs = 4002)
+        ActiveWorkouts.setSetCompletion(db, done.id, true, 4003)
+
+        val active = ActiveWorkouts.listActive(db)
+
+        assertEquals(listOf("late" to 0, "early" to 1), active.map { it.id to it.completedSets })
+        assertEquals(listOf(2000L, 1000L), active.map { it.startedAtMs })
+    }
+
+    @Test
     fun `finishing or discarding an unknown or closed workout fails`() = runBlocking<Unit> {
         val workout = ActiveWorkouts.start(db, nowMs = 1000)
         ActiveWorkouts.discard(db, workout.id, 1001)
