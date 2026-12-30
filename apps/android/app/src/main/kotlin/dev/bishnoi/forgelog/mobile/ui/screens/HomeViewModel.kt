@@ -160,11 +160,10 @@ class HomeViewModel(private val services: AppServices) : ViewModel() {
             return
         }
         mutableState.update {
-            val subject = if (it.activeWorkouts.size > 1) "\"${result.workout.name}\" is still open." else "You have an active workout."
             it.copy(
                 alert = ForgeAlertState(
                     title = "Workout in progress",
-                    message = "$subject Resume it or discard it to start this routine.",
+                    message = "\"${result.workout.name}\" is still open. Resume it or discard it to start this routine.",
                     buttons = listOf(
                         ForgeAlertButton("Resume") { onOpenActiveWorkout(workoutId) },
                         ForgeAlertButton("Discard & start", destructive = true) {

@@ -192,7 +192,7 @@ class HomeScreenFlowsTest {
         rule.waitForDescription("Start routine Guarded Routine")
         rule.byLabel("Start routine Guarded Routine").performClick()
         rule.waitForText("Workout in progress")
-        rule.byText("You have an active workout. Resume it or discard it to start this routine.").assertIsDisplayed()
+        rule.byText("\"Workout\" is still open. Resume it or discard it to start this routine.").assertIsDisplayed()
         rule.byText("Discard & start").performClick()
 
         rule.waitForText("Active workout stand-in:", substring = true)

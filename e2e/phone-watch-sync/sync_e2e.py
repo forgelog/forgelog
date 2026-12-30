@@ -349,7 +349,7 @@ def test_two_workouts():
     phone.back()
     phone.tap("Resume workout Push Day")
     phone.see(f"Uncomplete set 1 for {BENCH}")
-    watch.see("1/3 sets")  # choosing on the phone does not move the watch
+    watch.see(SQUAT)  # choosing on the phone does not move the watch
     watch.scroll_to("Finish Workout")
     watch.tap("Finish Workout")
     watch.see("Resume Workout")
