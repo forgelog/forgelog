@@ -71,6 +71,8 @@ object ActiveWorkouts {
             id = workout.workoutId,
             name = workout.name,
             startedAtMs = workout.startedAtMs,
+            // An active workout still has the stamp it was started with.
+            startedOn = record.lifecycle.stamp.writer,
             completedSets = workout.exercises.sumOf { exercise -> exercise.sets.count { it.completed } },
         )
     }

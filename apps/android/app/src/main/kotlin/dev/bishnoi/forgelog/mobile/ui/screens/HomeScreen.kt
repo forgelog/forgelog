@@ -1,6 +1,5 @@
 package dev.bishnoi.forgelog.mobile.ui.screens
 
-import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,12 +24,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -40,7 +37,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import dev.bishnoi.forgelog.core.db.ActiveWorkoutSummary
 import dev.bishnoi.forgelog.mobile.LocalAppServices
 import dev.bishnoi.forgelog.mobile.ui.FocusEffect
 import dev.bishnoi.forgelog.mobile.ui.components.Card
@@ -90,8 +86,7 @@ fun HomeScreen(
         ) {
             item(key = "header", contentType = "header") {
                 HomeHeader(
-                    activeWorkouts = state.activeWorkouts,
-                    onResume = onOpenActiveWorkout,
+                    hasActiveWorkout = state.hasActiveWorkout,
                     onStartEmpty = { vm.startEmptyWorkout(onOpenActiveWorkout) },
                     onCreateRoutine = onCreateRoutine,
                 )
@@ -132,12 +127,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeHeader(
-    activeWorkouts: List<ActiveWorkoutSummary>,
-    onResume: (String) -> Unit,
-    onStartEmpty: () -> Unit,
-    onCreateRoutine: () -> Unit,
-) {
+private fun HomeHeader(hasActiveWorkout: Boolean, onStartEmpty: () -> Unit, onCreateRoutine: () -> Unit) {
     val c = ForgeTheme.colors
     Column {
         ForgeText(
@@ -147,15 +137,11 @@ private fun HomeHeader(
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(bottom = 16.dp),
         )
-        if (activeWorkouts.size > 1) {
-            WorkoutsInProgress(activeWorkouts, onResume)
-        } else {
-            PillButton(
-                label = if (activeWorkouts.isEmpty()) "Start Empty Workout" else "Resume Workout",
-                onPress = onStartEmpty,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
-            )
-        }
+        PillButton(
+            label = if (hasActiveWorkout) "Resume Workout" else "Start Empty Workout",
+            onPress = onStartEmpty,
+            modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
+        )
         Row(
             modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -173,47 +159,6 @@ private fun HomeHeader(
                 Icon(IconName.PLUS, size = 20.dp, color = Color.White)
             }
         }
-    }
-}
-
-/** The choice between workouts, for when one was started on the phone and another on the watch. */
-@Composable
-private fun WorkoutsInProgress(workouts: List<ActiveWorkoutSummary>, onResume: (String) -> Unit) {
-    val c = ForgeTheme.colors
-    Column(Modifier.padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ForgeText(text = "Workouts in progress", color = c.fg, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-        for (workout in workouts) {
-            Card(Modifier.fillMaxWidth()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        ForgeText(text = workout.name, color = c.fg, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                        ForgeText(
-                            text = "Started ${startLabel(workout.startedAtMs)} · ${setsDoneLabel(workout.completedSets)}",
-                            color = c.sub,
-                            fontSize = 13.sp,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
-                    }
-                    PillButton(
-                        label = "Resume",
-                        onPress = { onResume(workout.id) },
-                        accessibilityLabel = "Resume workout ${workout.name}",
-                    )
-                }
-            }
-        }
-    }
-}
-
-private fun setsDoneLabel(count: Int): String = if (count == 1) "1 set done" else "$count sets done"
-
-/** The time, in the phone's 12 or 24 hour format, with the date too if it was not today. */
-@Composable
-private fun startLabel(startedAtMs: Long): String {
-    val context = LocalContext.current
-    return remember(context, startedAtMs) {
-        val date = if (DateUtils.isToday(startedAtMs)) 0 else DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_ALL
-        DateUtils.formatDateTime(context, startedAtMs, DateUtils.FORMAT_SHOW_TIME or date)
     }
 }
 

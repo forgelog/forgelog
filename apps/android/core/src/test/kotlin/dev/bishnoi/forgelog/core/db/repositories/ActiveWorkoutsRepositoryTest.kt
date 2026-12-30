@@ -154,6 +154,7 @@ class ActiveWorkoutsRepositoryTest {
 
         assertEquals(listOf("late" to 0, "early" to 1), active.map { it.id to it.completedSets })
         assertEquals(listOf(2000L, 1000L), active.map { it.startedAtMs })
+        assertEquals(record("early", startedAtMs = 1000).lifecycle.stamp.writer, active.last().startedOn)
     }
 
     @Test

@@ -330,44 +330,52 @@ def test_discard():
     expect_history("Push Day")
 
 
-def test_two_workouts():
-    """A different workout on each while apart: each stays on its own, and the phone can switch."""
+def start_different_workouts():
+    """Push Day on the phone and Leg Day on the watch while apart, one set done in each."""
     cut()
     start_on_phone("Push Day")
     phone.tap(f"Complete set 1 for {BENCH}")
     phone.see(f"Uncomplete set 1 for {BENCH}")
+    watch.scroll_to("Leg Day")
     watch.tap("Leg Day")
     watch.tap("Start Workout")
     tick_on_watch(SQUAT)
     join()
-    phone.see("Leg Day was also started on your watch*", 60)
-    phone.see(f"Uncomplete set 1 for {BENCH}")  # still on its own workout
-    phone.back()
-    phone.see("Workouts in progress")
-    phone.tap("Resume workout Leg Day")
+    phone.see("Which workout do you want to keep?", 60)
+    watch.see(SQUAT)  # nothing changes on the watch until the phone's answer
+
+
+def test_keep_watch():
+    """A different workout on each while apart, and the phone keeps the watch's."""
+    start_different_workouts()
+    phone.tap("Keep watch")
     phone.see(f"Uncomplete set 1 for {SQUAT}")
-    phone.back()
-    phone.tap("Resume workout Push Day")
+    watch.see(SQUAT)
+    finish_on_phone()
+    phone.see("Start Empty Workout")
+    watch.gone(SQUAT, 60)
+    watch.gone("Resume Workout", 60)
+    expect_history("Leg Day", "Push Day")  # this Push Day is from test_finish
+    expect_done_sets("Leg Day", (SQUAT, 1))
+
+
+def test_keep_phone():
+    """A different workout on each while apart, and the phone keeps its own."""
+    start_different_workouts()
+    phone.tap("Keep phone")
     phone.see(f"Uncomplete set 1 for {BENCH}")
-    watch.see(SQUAT)  # choosing on the phone does not move the watch
-    watch.scroll_to("Finish Workout")
-    watch.tap("Finish Workout")
-    watch.see("Resume Workout")
-    watch.see("Push Day")
-    phone.back()
-    phone.see("Resume Workout", 60)  # one left, so no list
-    phone.tap("Resume Workout")
+    watch.gone(SQUAT, 60)
+    watch.see("Resume Workout")  # Push Day, now on the watch too
     finish_on_phone()
     phone.see("Start Empty Workout")
     watch.gone("Resume Workout", 60)
-    expect_history("Leg Day", "Push Day", "Push Day")
-    expect_done_sets("Leg Day", (SQUAT, 1))
-    expect_done_sets("Push Day", (BENCH, 1))  # the newest Push Day
+    expect_history("Push Day", "Leg Day", "Push Day")
+    expect_done_sets("Push Day", (BENCH, 1))
 
 
 def test():
     prepare()
-    for run in (test_finish, test_discard, test_two_workouts):
+    for run in (test_finish, test_discard, test_keep_watch, test_keep_phone):
         name = run.__name__
         try:
             run()

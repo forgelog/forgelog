@@ -32,6 +32,7 @@ import dev.bishnoi.forgelog.mobile.ui.screens.RecordMeasurementsScreen
 import dev.bishnoi.forgelog.mobile.ui.screens.RoutineDetailScreen
 import dev.bishnoi.forgelog.mobile.ui.screens.RoutineEditorScreen
 import dev.bishnoi.forgelog.mobile.ui.screens.SettingsScreen
+import dev.bishnoi.forgelog.mobile.ui.screens.WorkoutConflictDialog
 import dev.bishnoi.forgelog.mobile.ui.screens.WorkoutDetailScreen
 
 // Savedstate key used to hand a picked exercise back to the screen below the library
@@ -222,4 +223,20 @@ fun ForgeNavHost(
             )
         }
     }
+    WorkoutConflictDialog(
+        onKept = { discardedId, keptId ->
+            // Only move the user if they were in the workout that is gone.
+            if (navController.openWorkoutId() == discardedId) {
+                navController.popBackStack(MainTabsRoute, inclusive = false)
+                navController.navigate(ActiveWorkoutRoute(keptId))
+            }
+        },
+    )
+}
+
+/** The workout whose screen is open, also when another screen is on top of it. */
+private fun NavController.openWorkoutId(): String? = try {
+    getBackStackEntry<ActiveWorkoutRoute>().toRoute<ActiveWorkoutRoute>().workoutId
+} catch (_: IllegalArgumentException) {
+    null
 }

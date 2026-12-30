@@ -14,11 +14,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import dev.bishnoi.forgelog.core.sync.PhoneWorkoutStore
 import dev.bishnoi.forgelog.mobile.AppServices
 import dev.bishnoi.forgelog.mobile.support.AppServicesRule
-import dev.bishnoi.forgelog.sync.NewExercise
-import dev.bishnoi.forgelog.sync.NewSet
 import dev.bishnoi.forgelog.sync.Writer
-import dev.bishnoi.forgelog.sync.discard
-import dev.bishnoi.forgelog.sync.setSetCompleted
 import dev.bishnoi.forgelog.sync.startWorkout
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
@@ -213,10 +209,10 @@ class HomeScreenFlowsTest {
 
         rule.waitForDescription("Start routine Guarded Routine")
         rule.byLabel("Start routine Guarded Routine").performClick()
-        rule.waitForText("\"Newer\" is still open. Resume it or discard it to start this routine.")
+        rule.waitForText("Workout in progress")
         rule.byText("Discard & start").performClick()
         rule.waitUntil(10_000) { runBlocking { db.store.workouts.getActive() }?.id == "older" }
-        rule.waitForText("\"Older\" is still open. Resume it or discard it to start this routine.")
+        rule.waitForText("Workout in progress")
         rule.byText("Discard & start").performClick()
 
         rule.waitForText("Active workout stand-in:", substring = true)
@@ -224,48 +220,19 @@ class HomeScreenFlowsTest {
     }
 
     @Test
-    fun `two workouts in progress are both listed and either can be opened`() {
-        val bench = NewExercise(
-            id = "e1",
-            exerciseId = BENCH_ID,
-            exerciseName = BENCH_NAME,
-            exerciseType = "weight_reps",
-            sets = listOf(NewSet("s1", weight = 60.0, reps = 5), NewSet("s2", weight = 60.0, reps = 5)),
-        )
-        runBlocking {
-            val store = PhoneWorkoutStore(db.store)
-            val older = startWorkout("older", 1_000, Writer.WATCH, "Push Day", exercises = listOf(bench))
-            store.mergePeer(older.setSetCompleted(1_500, Writer.WATCH, "s1", true))
-            store.mergePeer(startWorkout("newer", 2_000, Writer.WATCH, "Leg Day"))
-        }
+    fun `cancelling the active-workout conflict changes nothing`() {
+        runBlocking { db.store.seedRoutineWithBench("Guarded Routine") }
+        val existing = runBlocking { db.services.activeWorkout().startOrResumeWorkout().workout }
         showHome()
 
-        rule.waitForText("Workouts in progress")
-        rule.onNode(hasText("1 set done", substring = true)).assertIsDisplayed()
-        rule.onNode(hasText("0 sets done", substring = true)).assertIsDisplayed()
-        assertEquals(0, rule.count(hasContentDescription("Resume Workout")))
-        rule.byLabel("Resume workout Leg Day").assertIsDisplayed()
-        rule.byLabel("Resume workout Push Day").performClick()
+        rule.waitForDescription("Start routine Guarded Routine")
+        rule.byLabel("Start routine Guarded Routine").performClick()
+        rule.waitForText("Workout in progress")
+        rule.byText("Cancel").performClick()
 
-        rule.waitForText("Active workout stand-in: older")
-    }
-
-    @Test
-    fun `the list goes back to one button when a watch update closes one of two workouts`() {
-        val store = runBlocking {
-            PhoneWorkoutStore(db.store).also {
-                it.mergePeer(startWorkout("older", 1_000, Writer.WATCH, "Push Day"))
-                it.mergePeer(startWorkout("newer", 2_000, Writer.WATCH, "Leg Day"))
-            }
-        }
-        showHome()
-        rule.waitForText("Workouts in progress")
-
-        runBlocking { store.mergePeer(startWorkout("newer", 2_000, Writer.WATCH, "Leg Day").discard(3_000, Writer.WATCH)) }
-        rule.runOnUiThread { db.services.syncSignal.notifyApplied() }
-
-        rule.waitForDescription("Resume Workout")
-        assertEquals(0, rule.count(hasText("Workouts in progress")))
+        rule.waitUntilGone(hasText("Workout in progress"))
+        rule.byLabel("Resume Workout").assertIsDisplayed()
+        assertEquals(existing.id, runBlocking { db.store.workouts.getActive() }?.id)
     }
 
     // Added beyond the RN suite.

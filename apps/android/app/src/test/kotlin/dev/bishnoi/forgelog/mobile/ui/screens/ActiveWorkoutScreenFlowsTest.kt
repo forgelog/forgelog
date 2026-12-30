@@ -2,7 +2,6 @@ package dev.bishnoi.forgelog.mobile.ui.screens
 
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -14,10 +13,7 @@ import dev.bishnoi.forgelog.core.db.SaveRoutineExerciseInput
 import dev.bishnoi.forgelog.core.db.SaveRoutineSetInput
 import dev.bishnoi.forgelog.core.db.DatabaseConfig
 import dev.bishnoi.forgelog.core.model.SetType
-import dev.bishnoi.forgelog.core.sync.PhoneWorkoutStore
 import dev.bishnoi.forgelog.mobile.AppServices
-import dev.bishnoi.forgelog.sync.Writer
-import dev.bishnoi.forgelog.sync.startWorkout
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -53,45 +49,6 @@ class ActiveWorkoutScreenFlowsTest : ActiveWorkoutScreenTestBase() {
         app.services.syncSignal.notifyApplied()
 
         rule.waitFor { backs == 1 }
-    }
-
-    @Test
-    fun `stays on its workout and says so when the watch brings a newer one`() {
-        val workout = fixtures.start("Push Day", nowMs = 1_000)
-        show(workout.id)
-        rule.waitForText("Push Day")
-
-        onWorker { PhoneWorkoutStore(app.store).mergePeer(startWorkout("watch-w", 2_000, Writer.WATCH, "Leg Day")) }
-        app.services.syncSignal.notifyApplied()
-
-        rule.waitForText("Leg Day was also started on your watch")
-        rule.byText("Push Day").assertExists()
-        rule.waitUntilGone(hasText("Leg Day was also started on your watch"))
-        app.services.syncSignal.notifyApplied()
-        rule.waitForIdle()
-        assertEquals("announced once", 0, rule.count(hasText("Leg Day was also started on your watch")))
-        assertEquals(0, backs)
-
-        fixtures.finish(workout.id)
-        app.services.syncSignal.notifyApplied()
-
-        rule.waitFor { backs == 1 }
-    }
-
-    @Test
-    fun `does not announce a workout that was already open`() {
-        val workout = fixtures.start("Push Day", nowMs = 1_000)
-        onWorker { PhoneWorkoutStore(app.store).mergePeer(startWorkout("watch-w", 2_000, Writer.WATCH, "Leg Day")) }
-        show(workout.id)
-        rule.waitForText("Push Day")
-
-        app.services.syncSignal.notifyApplied()
-        rule.waitForIdle()
-        Thread.sleep(300)
-        rule.waitForIdle()
-
-        assertEquals(0, rule.count(hasText("Leg Day was also started on your watch")))
-        assertEquals(0, backs)
     }
 
     @Test

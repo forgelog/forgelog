@@ -1,6 +1,7 @@
 package dev.bishnoi.forgelog.mobile.ui.components
 
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,7 +43,8 @@ fun ForgeAlert(state: ForgeAlertState?, onClosed: () -> Unit) {
         title = { Text(state.title, fontSize = 20.sp, fontWeight = FontWeight.Bold) },
         text = state.message?.let { { Text(it, fontSize = 15.sp) } },
         confirmButton = {
-            Row {
+            // Wraps, because three buttons do not fit next to each other on a narrow phone.
+            FlowRow(horizontalArrangement = Arrangement.End) {
                 for (button in state.buttons) {
                     TextButton(onClick = { onClosed(); button.onPress() }) {
                         Text(button.text, color = if (button.destructive) c.danger else c.accent)

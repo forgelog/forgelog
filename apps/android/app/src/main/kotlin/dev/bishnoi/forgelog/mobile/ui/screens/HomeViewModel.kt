@@ -5,7 +5,6 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.bishnoi.forgelog.core.application.StartOrResumeResult
-import dev.bishnoi.forgelog.core.db.ActiveWorkoutSummary
 import dev.bishnoi.forgelog.core.db.RoutineSummary
 import dev.bishnoi.forgelog.core.domain.RoutineTemplate
 import dev.bishnoi.forgelog.core.sync.WorkoutSyncSignal
@@ -44,8 +43,7 @@ data class HomeRoutineRow(val summary: RoutineSummary, val meta: String) {
 
 @Immutable
 data class HomeUiState(
-    /** Most recently started first. */
-    val activeWorkouts: List<ActiveWorkoutSummary> = emptyList(),
+    val hasActiveWorkout: Boolean = false,
     val routines: List<HomeRoutineRow> = emptyList(),
     val loading: Boolean = true,
     val loadFailed: Boolean = false,
@@ -92,7 +90,7 @@ class HomeViewModel(private val services: AppServices) : ViewModel() {
     }
 
     /**
-     * Loads the active workouts and routines. A newer call (or cancelling this one, which happens
+     * Loads the active workout and routines. A newer call (or cancelling this one, which happens
      * when the screen loses focus) makes older results stale, so they are dropped.
      */
     suspend fun reload(showLoading: Boolean = true) {
@@ -103,19 +101,19 @@ class HomeViewModel(private val services: AppServices) : ViewModel() {
         try {
             val store = services.store()
             val (active, routines) = coroutineScope {
-                val activeWorkouts = async { store.workouts.listActive() }
+                val activeWorkout = async { store.workouts.getActive() }
                 val summaries = async { store.routines.getWithSummaries() }
-                activeWorkouts.await() to summaries.await()
+                activeWorkout.await() to summaries.await()
             }
             if (!isCurrent()) return
             val rows = routines.map { HomeRoutineRow(it, routineMeta(it)) }
-            mutableState.update { it.copy(activeWorkouts = active, routines = rows) }
+            mutableState.update { it.copy(hasActiveWorkout = active != null, routines = rows) }
         } catch (e: CancellationException) {
             if (isCurrent()) reloadRequestId += 1
             throw e
         } catch (e: Exception) {
             if (isCurrent()) {
-                mutableState.update { it.copy(activeWorkouts = emptyList(), routines = emptyList(), loadFailed = true) }
+                mutableState.update { it.copy(hasActiveWorkout = false, routines = emptyList(), loadFailed = true) }
             }
         } finally {
             if (isCurrent()) mutableState.update { it.copy(loading = false) }
@@ -149,10 +147,7 @@ class HomeViewModel(private val services: AppServices) : ViewModel() {
         }
     }
 
-    /**
-     * Two workouts can be active after a sync, so discarding one may only uncover the other: then
-     * this asks again, and says which workout it is about.
-     */
+    /** Two workouts can be active after a sync, so discarding one may only uncover the other: then this asks again. */
     private fun openOrAsk(result: StartOrResumeResult, routine: RoutineSummary, onOpenActiveWorkout: (String) -> Unit) {
         val workoutId = result.workout.id
         if (!result.resumed) {
@@ -165,6 +160,7 @@ class HomeViewModel(private val services: AppServices) : ViewModel() {
                     title = "Workout in progress",
                     message = "\"${result.workout.name}\" is still open. Resume it or discard it to start this routine.",
                     buttons = listOf(
+                        ForgeAlertButton("Cancel"),
                         ForgeAlertButton("Resume") { onOpenActiveWorkout(workoutId) },
                         ForgeAlertButton("Discard & start", destructive = true) {
                             discardAndStart(workoutId, routine, onOpenActiveWorkout)
@@ -181,11 +177,12 @@ class HomeViewModel(private val services: AppServices) : ViewModel() {
                 val activeWorkout = services.activeWorkout()
                 activeWorkout.discardWorkout(workoutId)
                 openOrAsk(activeWorkout.startOrResumeWorkout(routine.id), routine, onOpenActiveWorkout)
-                reload(showLoading = false)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 showError("Could not discard the current workout.")
+                // The discard may have worked and only the start failed.
+                reload(showLoading = false)
             }
         }
     }

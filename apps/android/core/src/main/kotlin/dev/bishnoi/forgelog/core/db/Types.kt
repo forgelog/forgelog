@@ -5,6 +5,7 @@ import dev.bishnoi.forgelog.core.model.PersonalRecord
 import dev.bishnoi.forgelog.core.model.PersonalRecordEvent
 import dev.bishnoi.forgelog.core.model.LoggedSet
 import dev.bishnoi.forgelog.core.model.SetType
+import dev.bishnoi.forgelog.sync.Writer
 
 /**
  * A partial-update field: [Unset] leaves the column alone, [Of] writes the value (which may be
@@ -121,11 +122,12 @@ data class RecordMeasurementsInput(
     val values: List<MeasurementValueInput>,
 )
 
-/** One workout in progress, for choosing between them. */
+/** One workout in progress, for choosing which to keep. */
 data class ActiveWorkoutSummary(
     val id: String,
     val name: String,
     val startedAtMs: Long,
+    val startedOn: Writer,
     val completedSets: Int,
 )
 
