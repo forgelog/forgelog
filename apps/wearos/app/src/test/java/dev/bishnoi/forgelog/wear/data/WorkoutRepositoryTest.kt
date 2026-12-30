@@ -229,9 +229,38 @@ class WorkoutRepositoryTest {
     }
 
     @Test
-    fun `the most recently started workout is current and the next one takes over when it closes`() = runBlocking {
+    fun `a newer workout from the phone waits until the one in use is closed`() = runBlocking {
         fixture.seedReferenceState()
         workouts.startWorkout("r1")
+        fixture.store.mergePeer(phoneStartedWorkout("phone-w", startedAtMs = fixture.clock.get().toEpochMilli() + 5_000))
+
+        assertEquals("w1", state().activeWorkout?.id)
+        assertEquals("w1", workouts.startOrResumeWorkout("r1").id)
+
+        workouts.finishWorkout("w1")
+
+        assertEquals("phone-w", state().activeWorkout?.id)
+    }
+
+    @Test
+    fun `an edit reaches the workout that has the set, also when it is not the current one`() = runBlocking {
+        fixture.seedReferenceState()
+        workouts.startWorkout("r1")
+        fixture.store.mergePeer(phoneStartedWorkout("phone-w", startedAtMs = fixture.clock.get().toEpochMilli() + 5_000))
+
+        workouts.updateSetValues("phone-w-s1", 65.0, 4)
+        workouts.markSetCompleted("phone-w-s1", true)
+
+        val edited = state().activeWorkout("phone-w")!!.exercises.single().sets.first()
+        assertEquals(65.0, edited.weight)
+        assertEquals(true, edited.completed)
+        assertEquals("w1", state().activeWorkout?.id)
+    }
+
+    @Test
+    fun `without one in use the most recently started workout is current and the next takes over when it closes`() = runBlocking {
+        fixture.seedReferenceState()
+        fixture.store.mergePeer(phoneStartedWorkout("w1", startedAtMs = fixture.clock.get().toEpochMilli()))
         fixture.store.mergePeer(phoneStartedWorkout("phone-w", startedAtMs = fixture.clock.get().toEpochMilli() + 5_000))
 
         assertEquals("phone-w", state().activeWorkout?.id)
@@ -274,6 +303,7 @@ class WorkoutRepositoryTest {
             val active = restored.workouts.state.first().activeWorkout
             assertEquals("w1", active?.id)
             assertEquals(77.5, active?.exercises?.first()?.sets?.first()?.weight)
+            assertEquals("w1", restored.workouts.state.first().inUseId)
             assertEquals(62.5, active?.exercises?.first()?.initialRecords?.get("max_weight"))
         }
     }

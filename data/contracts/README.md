@@ -44,8 +44,10 @@ One JSON object per workout: `protocol_version`, `min_reader_version`, `workout_
 - Lifecycle: finished beats discarded beats active; within one kind the higher stamp wins.
   Finishing does not freeze the workout: sets the other device logged still merge in.
 - The saved end time is the later of `ended_at_ms` and the last completed set.
-- Workouts with different ids never affect each other. Several can be active; apps show the most
-  recently started, and the next one when that is finished or discarded.
+- Workouts with different ids never affect each other. Two can be active when
+  each device started one while disconnected. The phone then asks which to keep and discards the
+  other. Until that arrives, the watch stays on the one last started or opened there, and otherwise
+  shows the most recently started.
 
 ## Delivery
 

@@ -125,6 +125,8 @@ class ActiveWorkoutStore internal constructor(private val db: DatabaseExecutor, 
 
     suspend fun getActive(): Workout? = ActiveWorkouts.getActive(db)
 
+    suspend fun listActive(): List<ActiveWorkoutSummary> = ActiveWorkouts.listActive(db)
+
     suspend fun getDetail(workoutId: String): WorkoutDetail? = ActiveWorkouts.getDetail(db, workoutId)
 
     suspend fun addExercise(workoutId: String, exerciseId: String, nowMs: Long? = null): WorkoutExercise =
@@ -241,6 +243,8 @@ class TransactionBoundStore internal constructor(executor: DatabaseExecutor, tx:
 /** The UI-facing workout operations: record-backed reads/writes plus history queries. */
 class MobileWorkouts internal constructor(private val store: TransactionBoundStore) {
     suspend fun getActive(): Workout? = store.activeWorkouts.getActive()
+
+    suspend fun listActive(): List<ActiveWorkoutSummary> = store.activeWorkouts.listActive()
 
     suspend fun getDetail(workoutId: String): WorkoutDetail? = store.activeWorkouts.getDetail(workoutId)
 

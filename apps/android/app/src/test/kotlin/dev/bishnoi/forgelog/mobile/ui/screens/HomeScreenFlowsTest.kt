@@ -188,7 +188,7 @@ class HomeScreenFlowsTest {
         rule.waitForDescription("Start routine Guarded Routine")
         rule.byLabel("Start routine Guarded Routine").performClick()
         rule.waitForText("Workout in progress")
-        rule.byText("You have an active workout. Resume it or discard it to start this routine.").assertIsDisplayed()
+        rule.byText("\"Workout\" is still open. Resume it or discard it to start this routine.").assertIsDisplayed()
         rule.byText("Discard & start").performClick()
 
         rule.waitForText("Active workout stand-in:", substring = true)
@@ -217,6 +217,22 @@ class HomeScreenFlowsTest {
 
         rule.waitForText("Active workout stand-in:", substring = true)
         assertEquals("Guarded Routine", runBlocking { db.store.workouts.getActive() }?.name)
+    }
+
+    @Test
+    fun `cancelling the active-workout conflict changes nothing`() {
+        runBlocking { db.store.seedRoutineWithBench("Guarded Routine") }
+        val existing = runBlocking { db.services.activeWorkout().startOrResumeWorkout().workout }
+        showHome()
+
+        rule.waitForDescription("Start routine Guarded Routine")
+        rule.byLabel("Start routine Guarded Routine").performClick()
+        rule.waitForText("Workout in progress")
+        rule.byText("Cancel").performClick()
+
+        rule.waitUntilGone(hasText("Workout in progress"))
+        rule.byLabel("Resume Workout").assertIsDisplayed()
+        assertEquals(existing.id, runBlocking { db.store.workouts.getActive() }?.id)
     }
 
     // Added beyond the RN suite.

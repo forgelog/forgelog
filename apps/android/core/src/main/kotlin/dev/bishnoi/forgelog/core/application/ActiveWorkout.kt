@@ -104,6 +104,18 @@ class ActiveWorkoutUseCases(
         signal.signalPublisher()
     }
 
+    /** Discards one of two active workouts. Does nothing and returns false unless both are still active. */
+    suspend fun discardInFavourOf(discardedId: String, keptId: String): Boolean {
+        val discarded = store.runInTransaction { tx ->
+            val active = tx.activeWorkouts.listActive().map { it.id }
+            val bothActive = discardedId in active && keptId in active
+            if (bothActive) tx.activeWorkouts.discard(discardedId)
+            bothActive
+        }
+        signal.signalPublisher()
+        return discarded
+    }
+
     suspend fun startOrResumeWorkout(routineId: String? = null): StartOrResumeResult {
         val result = store.runInTransaction { tx ->
             val existing = tx.activeWorkouts.getActive()

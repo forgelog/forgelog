@@ -6,9 +6,11 @@ import dev.bishnoi.forgelog.wear.application.FinishWorkout
 import dev.bishnoi.forgelog.wear.data.WorkoutRepository
 import java.time.Duration
 import java.time.Instant
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -29,8 +31,22 @@ class WorkoutOverviewViewModel(
     private val finishWorkoutUseCase: FinishWorkout,
     private val workoutId: String,
 ) : ViewModel() {
-    val exercises: StateFlow<List<ExerciseProgress>> = workouts.activeWorkout.map { workout ->
-        if (workout?.id != workoutId) return@map emptyList()
+    init {
+        viewModelScope.launch {
+            try {
+                workouts.markInUse(workoutId)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // The home screen reports a storage problem; this workout can still be shown.
+            }
+        }
+    }
+
+    private val workout = workouts.activeWorkout(workoutId)
+
+    val exercises: StateFlow<List<ExerciseProgress>> = workout.map { workout ->
+        if (workout == null) return@map emptyList()
         val rows = workout.exercises.sortedBy { it.position }.map { exercise ->
             ExerciseProgress(
                 workoutExerciseId = exercise.id,
@@ -44,12 +60,12 @@ class WorkoutOverviewViewModel(
         rows.mapIndexed { index, row -> row.copy(isCurrent = index == currentIndex) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    /** True once this is no longer the workout to show, e.g. the phone finished it: the screen leaves. */
-    val isGone: StateFlow<Boolean> = workouts.activeWorkout.map { it?.id != workoutId }
+    /** True once this workout is closed, e.g. the phone finished it: the screen leaves. */
+    val isGone: StateFlow<Boolean> = workout.map { it == null }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     val elapsedSeconds: StateFlow<Long> = flow {
-        val start = workouts.currentActiveWorkout()?.takeIf { it.id == workoutId }
+        val start = workout.first()
             ?.let { runCatching { Instant.parse(it.startedAt) }.getOrNull() }
         while (true) {
             emit(start?.let { Duration.between(it, Instant.now()).seconds.coerceAtLeast(0) } ?: 0L)

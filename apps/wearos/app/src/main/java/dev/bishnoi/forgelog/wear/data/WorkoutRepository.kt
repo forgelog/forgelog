@@ -51,12 +51,21 @@ class WorkoutRepository(
     private val onChanged: () -> Unit = {},
 ) {
     val state: Flow<WorkoutState> = store.data
-    val activeWorkout: Flow<ActiveWorkout?> = state
-        .map { it.activeWorkout }
+    /** The workout to offer on the home screen. A screen that shows one workout follows it by id instead. */
+    val activeWorkout: Flow<ActiveWorkout?> = activeWorkoutFlow { it.activeWorkout }
+
+    fun activeWorkout(workoutId: String): Flow<ActiveWorkout?> = activeWorkoutFlow { it.activeWorkout(workoutId) }
+
+    fun activeWorkoutWithExercise(workoutExerciseId: String): Flow<ActiveWorkout?> =
+        activeWorkoutFlow { it.activeWorkoutWithExercise(workoutExerciseId) }
+
+    private fun activeWorkoutFlow(select: (WorkoutState) -> ActiveWorkout?): Flow<ActiveWorkout?> = state
+        .map(select)
         .catch { error ->
             error.rethrowIfCancellation()
             emit(null)
         }
+
     val storageStatus: Flow<WorkoutStorageStatus> = state
         .map { WorkoutStorageStatus.AVAILABLE }
         .catch { error ->
@@ -140,29 +149,35 @@ class WorkoutRepository(
         return current.copy(
             open = current.open + (workoutId to record),
             uiOverlay = current.uiOverlay + (workoutId to WorkoutUiOverlay(initialRecords = initialRecords)),
+            inUseId = workoutId,
         )
     }
 
+    /** Keeps this the current workout, also when the phone starts a newer one. Nothing to sync: only the watch uses it. */
+    suspend fun markInUse(workoutId: String) {
+        store.updateData { if (it.open[workoutId]?.isActive == true) it.copy(inUseId = workoutId) else it }
+    }
+
     suspend fun updateSetValues(setId: String, weight: Double?, reps: Int?) {
-        editCurrent { record, nowMs ->
+        editSet(setId) { record, nowMs ->
             record.updateSetValues(nowMs, Writer.WATCH, setId, SetValuesPatch(weight = Patch.To(weight), reps = Patch.To(reps)))
         }
     }
 
     suspend fun updateSetDuration(setId: String, durationSeconds: Int?) {
-        editCurrent { record, nowMs ->
+        editSet(setId) { record, nowMs ->
             record.updateSetValues(nowMs, Writer.WATCH, setId, SetValuesPatch(durationSeconds = Patch.To(durationSeconds)))
         }
     }
 
     suspend fun updateSetDistance(setId: String, distanceMeters: Double?) {
-        editCurrent { record, nowMs ->
+        editSet(setId) { record, nowMs ->
             record.updateSetValues(nowMs, Writer.WATCH, setId, SetValuesPatch(distanceMeters = Patch.To(distanceMeters)))
         }
     }
 
     suspend fun cycleSetType(setId: String) {
-        editCurrent { record, nowMs ->
+        editSet(setId) { record, nowMs ->
             val set = record.liveSet(setId)
             record.setSetType(nowMs, Writer.WATCH, setId, nextSetType(set.setType.value))
         }
@@ -172,7 +187,7 @@ class WorkoutRepository(
     suspend fun markSetCompleted(setId: String, completed: Boolean): List<RecordType> {
         var newlyAlerted = emptyList<RecordType>()
         update { current ->
-            val record = current.requireCurrent()
+            val record = current.requireActive("Set not found: $setId") { it.hasLiveSet(setId) }
             val edited = record.setSetCompleted(now().toEpochMilli(), Writer.WATCH, setId, completed)
             var overlay = current.uiOverlay[record.workoutId] ?: WorkoutUiOverlay()
             if (completed) {
@@ -198,7 +213,7 @@ class WorkoutRepository(
     suspend fun addSet(workoutExerciseId: String): ActiveLoggedSet {
         val setId = newId()
         var edited: WorkoutRecord? = null
-        editCurrent { record, nowMs ->
+        editExercise(workoutExerciseId) { record, nowMs ->
             record.addSet(nowMs, Writer.WATCH, workoutExerciseId, NewSet(id = setId)).also { edited = it }
         }
         val exercises = requireNotNull(edited).materialize().toActiveWorkout(null).exercises
@@ -206,12 +221,12 @@ class WorkoutRepository(
     }
 
     suspend fun removeSet(setId: String) {
-        editCurrent { record, nowMs -> record.deleteSet(nowMs, Writer.WATCH, setId) }
+        editSet(setId) { record, nowMs -> record.deleteSet(nowMs, Writer.WATCH, setId) }
     }
 
     suspend fun deleteExercise(workoutExerciseId: String) {
         update { current ->
-            val record = current.requireCurrent()
+            val record = current.requireActive("Exercise not found: $workoutExerciseId") { it.hasLiveExercise(workoutExerciseId) }
             val edited = record.deleteExercise(now().toEpochMilli(), Writer.WATCH, workoutExerciseId)
             val overlay = current.uiOverlay[record.workoutId]?.let {
                 it.copy(
@@ -250,9 +265,20 @@ class WorkoutRepository(
 
     suspend fun currentActiveWorkout(): ActiveWorkout? = state.first().activeWorkout
 
-    private suspend fun editCurrent(change: (WorkoutRecord, Long) -> WorkoutRecord) {
+    private suspend fun editSet(setId: String, change: (WorkoutRecord, Long) -> WorkoutRecord) =
+        editOwner("Set not found: $setId", { it.hasLiveSet(setId) }, change)
+
+    private suspend fun editExercise(workoutExerciseId: String, change: (WorkoutRecord, Long) -> WorkoutRecord) =
+        editOwner("Exercise not found: $workoutExerciseId", { it.hasLiveExercise(workoutExerciseId) }, change)
+
+    /** Edits the active workout that has the set or exercise, which need not be the current one. */
+    private suspend fun editOwner(
+        notFound: String,
+        owns: (WorkoutRecord) -> Boolean,
+        change: (WorkoutRecord, Long) -> WorkoutRecord,
+    ) {
         update { current ->
-            val record = current.requireCurrent()
+            val record = current.requireActive(notFound, owns)
             current.copy(open = current.open + (record.workoutId to change(record, now().toEpochMilli())))
         }
     }
@@ -262,7 +288,8 @@ class WorkoutRepository(
         onChanged()
     }
 
-    private fun WorkoutState.requireCurrent(): WorkoutRecord = requireNotNull(currentRecord) { "No active workout" }
+    private fun WorkoutState.requireActive(notFound: String, owns: (WorkoutRecord) -> Boolean): WorkoutRecord =
+        requireNotNull(open.values.firstOrNull { it.isActive && owns(it) }) { notFound }
 }
 
 private fun WorkoutRecord.liveSet(setId: String): SetEntry.Live =

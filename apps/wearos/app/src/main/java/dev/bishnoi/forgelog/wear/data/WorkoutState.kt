@@ -1,6 +1,8 @@
 package dev.bishnoi.forgelog.wear.data
 
+import dev.bishnoi.forgelog.sync.ExerciseEntry
 import dev.bishnoi.forgelog.sync.MaterializedWorkout
+import dev.bishnoi.forgelog.sync.SetEntry
 import dev.bishnoi.forgelog.sync.WorkoutRecord
 import dev.bishnoi.forgelog.sync.materialize
 import java.time.Instant
@@ -29,13 +31,31 @@ data class WorkoutState(
     val savedPeerRevisions: Map<String, Long> = emptyMap(),
     val closed: List<ClosedWorkout> = emptyList(),
     val uiOverlay: Map<String, WorkoutUiOverlay> = emptyMap(),
+    /** The workout last started or opened on the watch. A newer one from the phone does not replace it. */
+    val inUseId: String? = null,
 ) {
-    /** The most recently started active workout. */
+    /** The workout in use, or else the most recently started active one. */
     val currentRecord: WorkoutRecord?
-        get() = open.values.filter { it.isActive }.maxWithOrNull(compareBy({ it.startedAtMs }, { it.workoutId }))
+        get() = open[inUseId]?.takeIf { it.isActive } ?: open.values.filter { it.isActive }.maxWithOrNull(compareBy({ it.startedAtMs }, { it.workoutId }))
 
     val activeWorkout: ActiveWorkout?
-        get() = currentRecord?.let { it.materialize().toActiveWorkout(uiOverlay[it.workoutId]) }
+        get() = currentRecord?.let(::toActiveWorkout)
+
+    /** This workout while it is active, whether or not it is the current one. */
+    fun activeWorkout(workoutId: String): ActiveWorkout? = open[workoutId]?.takeIf { it.isActive }?.let(::toActiveWorkout)
+
+    /** The active workout that has this exercise. */
+    fun activeWorkoutWithExercise(workoutExerciseId: String): ActiveWorkout? =
+        open.values.firstOrNull { it.isActive && it.hasLiveExercise(workoutExerciseId) }?.let(::toActiveWorkout)
+
+    private fun toActiveWorkout(record: WorkoutRecord): ActiveWorkout =
+        record.materialize().toActiveWorkout(uiOverlay[record.workoutId])
+}
+
+internal fun WorkoutRecord.hasLiveExercise(id: String): Boolean = exercises.any { it is ExerciseEntry.Live && it.id == id }
+
+internal fun WorkoutRecord.hasLiveSet(id: String): Boolean = exercises.any { exercise ->
+    exercise is ExerciseEntry.Live && exercise.sets.any { it is SetEntry.Live && it.id == id }
 }
 
 data class ActiveWorkout(

@@ -76,6 +76,9 @@ class HomeViewModel(private val services: AppServices) : ViewModel() {
     val listState = LazyListState()
 
     private var reloadRequestId = 0
+
+    /** The open workout that the alert on screen asks about, if it does. */
+    private var alertWorkoutId: String? = null
     private val unsubscribeSync: () -> Unit
 
     init {
@@ -108,6 +111,8 @@ class HomeViewModel(private val services: AppServices) : ViewModel() {
             if (!isCurrent()) return
             val rows = routines.map { HomeRoutineRow(it, routineMeta(it)) }
             mutableState.update { it.copy(hasActiveWorkout = active != null, routines = rows) }
+            // Its buttons would act on a workout that was closed meanwhile.
+            if (alertWorkoutId != null && alertWorkoutId != active?.id) dismissAlert()
         } catch (e: CancellationException) {
             if (isCurrent()) reloadRequestId += 1
             throw e
@@ -154,12 +159,14 @@ class HomeViewModel(private val services: AppServices) : ViewModel() {
             onOpenActiveWorkout(workoutId)
             return
         }
+        alertWorkoutId = workoutId
         mutableState.update {
             it.copy(
                 alert = ForgeAlertState(
                     title = "Workout in progress",
-                    message = "You have an active workout. Resume it or discard it to start this routine.",
+                    message = "\"${result.workout.name}\" is still open. Resume it or discard it to start this routine.",
                     buttons = listOf(
+                        ForgeAlertButton("Cancel"),
                         ForgeAlertButton("Resume") { onOpenActiveWorkout(workoutId) },
                         ForgeAlertButton("Discard & start", destructive = true) {
                             discardAndStart(workoutId, routine, onOpenActiveWorkout)
@@ -180,15 +187,19 @@ class HomeViewModel(private val services: AppServices) : ViewModel() {
                 throw e
             } catch (e: Exception) {
                 showError("Could not discard the current workout.")
+                // The discard may have worked and only the start failed.
+                reload(showLoading = false)
             }
         }
     }
 
     fun dismissAlert() {
+        alertWorkoutId = null
         mutableState.update { it.copy(alert = null) }
     }
 
     private fun showError(message: String) {
+        alertWorkoutId = null
         mutableState.update { it.copy(alert = ForgeAlertState("Error", message)) }
     }
 

@@ -456,8 +456,8 @@ class ActiveWorkoutViewModel(
 
     private suspend fun onMailboxApplied() {
         try {
-            val active = services.store().workouts.getActive()
-            if (active?.id != workoutId) {
+            // Another workout may be active too, until the user picks one (see WorkoutConflictDialog).
+            if (services.store().workouts.listActive().none { it.id == workoutId }) {
                 if (focused) eventChannel.trySend(ActiveWorkoutEvent.GoBack) else exitWhenFocused = true
                 return
             }

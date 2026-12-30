@@ -44,7 +44,7 @@ class ExerciseDetailViewModel(
     private val prEvents = MutableSharedFlow<List<RecordType>>(extraBufferCapacity = 1)
     val prEvent: SharedFlow<List<RecordType>> = prEvents.asSharedFlow()
 
-    private val exerciseFlow = workouts.activeWorkout.map { workout ->
+    private val exerciseFlow = workouts.activeWorkoutWithExercise(workoutExerciseId).map { workout ->
         workout?.exercises?.firstOrNull { it.id == workoutExerciseId }
     }
 

@@ -16,6 +16,7 @@ internal class WorkoutStateFile(
     val savedPeerRevisions: Map<String, Long> = emptyMap(),
     val closed: List<ClosedWorkout> = emptyList(),
     val uiOverlay: Map<String, WorkoutUiOverlay> = emptyMap(),
+    val inUseId: String? = null,
 )
 
 private fun WorkoutState.toFile() = WorkoutStateFile(
@@ -24,6 +25,7 @@ private fun WorkoutState.toFile() = WorkoutStateFile(
     savedPeerRevisions = savedPeerRevisions,
     closed = closed,
     uiOverlay = uiOverlay,
+    inUseId = inUseId,
 )
 
 private fun WorkoutStateFile.toState() = WorkoutState(
@@ -37,6 +39,7 @@ private fun WorkoutStateFile.toState() = WorkoutState(
     savedPeerRevisions = savedPeerRevisions,
     closed = closed,
     uiOverlay = uiOverlay,
+    inUseId = inUseId,
 )
 
 val WorkoutStateSerializer: Serializer<WorkoutState> = JsonStateSerializer(
