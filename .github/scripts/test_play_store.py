@@ -215,6 +215,7 @@ class PlayStoreTest(unittest.TestCase):
     def test_restart_review_replaces_the_review(self):
         self.run_script("production", "0.3.1", "--restart-review", releases=CLOSED, in_review=True)
         self.assert_sent({"production": ["361000301"], "wear:production": ["362000301"]}, uploads=0)
+        self.assertTrue(self.requests[-1].endswith(":commit?changesInReviewBehavior=CANCEL_IN_REVIEW_AND_SUBMIT"))
 
     def test_dry_run_discards_the_release(self):
         self.run_script("production", "0.3.1", "--dry-run", releases=CLOSED)
