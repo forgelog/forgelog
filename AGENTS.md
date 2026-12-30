@@ -49,6 +49,8 @@
 - Merging that to `main` publishes the GitHub release and sends it to internal testing on Google Play, where internal testers can install it without waiting for a review.
 - To go to production, run the Play Store workflow by hand with `target: production`. It releases the build already in internal or closed testing; it never uploads one. `target: closed-testing` is only for outside testers.
 - The Play Store workflow stops if Google is already reviewing something. Run it again later, or tick `restart_review` to replace that review.
+- Test the release script with `python3 -m unittest discover .github/scripts`.
+- `main` is protected: every change goes through a PR.
 - Google Cloud trusts only `.github/workflows/play-store.yml` on `main`, so renaming or moving that file breaks the sign-in.
 - Managed publishing is on: approved closed testing and production releases wait for "Publish" in Play Console.
 - `docs/play-store-setup.md` explains how to redo the Google Cloud, Play Console and GitHub setup. It is public: keep account details out of it.
