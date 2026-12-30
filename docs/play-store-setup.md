@@ -53,7 +53,7 @@ Go to [IAM > Workload Identity Federation > Create pool](https://console.cloud.g
 
    ![Mappings and condition](images/play-store-setup/provider-condition.png)
 
-For a different repository, `gh api repos/<OWNER>/<REPO> --jq .id` prints its ID.
+For a different repository, replace `1291868083` here and in step 5 with its ID, which `gh api repos/<OWNER>/<REPO> --jq .id` prints. Also replace `forgelog/forgelog` in the condition with `<OWNER>/<REPO>`.
 
 ### 5. Let GitHub act as the robot user
 
@@ -110,10 +110,10 @@ If the upload key is lost, the app is not: Google holds the key that signs what 
 
 | Problem | What to do |
 |---|---|
-| Release notes file is missing | Add `release-notes/<version>.txt` in a PR. The release continues after the merge. |
+| Release notes file is missing | Add `release-notes/<version>.txt` in a PR and merge it. The Release workflow then starts again by itself. If you had started Play Store by hand, run it again after the merge. |
 | Google is already reviewing changes | Wait and run Play Store again, or tick `restart_review` to cancel that review and start over. |
 | Version is not in closed testing | Run the workflow with `closed-testing` first. |
-| Sign-in to Google fails | Check that the workflow ran on `main` and that `play-store.yml` was not renamed or moved. If the repository or file moved, update the condition in step 4. |
+| Sign-in to Google fails | Check that the workflow ran on `main` and that `play-store.yml` was not renamed or moved. If the file or repository was renamed or moved, update the condition in step 4. If the repository ID changed, update step 5 too. |
 | Expected one closed testing track | The error lists the tracks Google has. The script expects exactly one closed testing track for the watch. Google's name for it is `wear:Alpha`, with a capital A, while the phone's is `alpha`. |
 
 **To cut off access at once:** in Play Console, go to Users and permissions > the robot user > Remove access.
