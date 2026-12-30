@@ -94,13 +94,28 @@ The builds are signed with an upload key, kept in these GitHub Actions secrets:
 - `FORGELOG_RELEASE_KEY_ALIAS`
 - `FORGELOG_RELEASE_KEY_PASSWORD`
 
+To set them up in a new repository, use the existing upload keystore. Only if there is none, create one outside the repository (`keytool` asks for a password, which is then both the store and the key password):
+
+```sh
+keytool -genkeypair -keystore upload-keystore.jks -storetype PKCS12 -alias upload -keyalg RSA -keysize 4096 -validity 10000
+```
+
+Then save the four secrets. The last three commands ask for the value, so it stays out of the shell history:
+
+```sh
+base64 < upload-keystore.jks | gh secret set FORGELOG_RELEASE_KEYSTORE_BASE64 --repo <OWNER>/<REPO>
+gh secret set FORGELOG_RELEASE_STORE_PASSWORD --repo <OWNER>/<REPO>
+gh secret set FORGELOG_RELEASE_KEY_ALIAS --repo <OWNER>/<REPO>
+gh secret set FORGELOG_RELEASE_KEY_PASSWORD --repo <OWNER>/<REPO>
+```
+
 GitHub never shows a secret again after it is saved, so keep the keystore and its passwords in a password manager too.
 
-If the upload key is lost, the app is not: Google holds the key that signs what users install. The Play Console account owner can request an upload key reset on the app's Play App Signing page. After Google accepts the new key, update all four secrets.
+If the upload key is lost, the app is not: Google holds the key that signs what users install. The Play Console account owner can request an upload key reset on the app's Play App Signing page. Create a new keystore as above for it. After Google accepts the new key, update all four secrets.
 
 ## Releasing
 
-1. In a PR, set the same new `versionName` in both apps' `build.gradle.kts`, and give each app its own `versionCode`: target SDK, then `1` for phone or `2` for watch, then the version as six digits. With target SDK 36, version 0.3.1 is `361000301` on the phone and `362000301` on the watch. Also add `release-notes/<version>.txt` (500 characters at most, shown to users).
+1. In a PR, set the same new `versionName` in both apps' `build.gradle.kts`, and give each app its own `versionCode`: target SDK, then `1` for phone or `2` for watch, then two digits each for major, minor and patch (1.2.3 is `010203`). With target SDK 36, version 0.3.1 is `361000301` on the phone and `362000301` on the watch. Also add `release-notes/<version>.txt` (500 characters at most, shown to users).
 2. Merge it. GitHub publishes the release and sends phone and watch to closed testing.
 3. When Google approves it, press Publish in Play Console > Publishing overview. Managed publishing is on, so nothing goes out before that. Publish releases everything that is approved and waiting, so check the list first.
 4. For production, go to Actions > Play Store > Run workflow, and choose `production` and the version. It releases the build that is already in closed testing.
