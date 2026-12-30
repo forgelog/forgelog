@@ -51,6 +51,7 @@
 - The Play Store workflow stops if Google is already reviewing something. Run it again later, or tick `restart_review` to replace that review.
 - Google Cloud trusts only `.github/workflows/play-store.yml` on `main`, so renaming or moving that file breaks the sign-in.
 - Managed publishing is on: approved releases wait for "Publish" in Play Console.
+- `docs/play-store-setup.md` explains how to redo the Google Cloud, Play Console and GitHub setup. It is public: keep account details out of it.
 
 ## Working Rules
 
