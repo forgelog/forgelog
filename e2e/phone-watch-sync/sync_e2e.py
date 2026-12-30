@@ -35,6 +35,9 @@ class Failed(Exception):
     pass
 
 
+ERRORS = (Failed, subprocess.TimeoutExpired)
+
+
 def wait_for(what, check, seconds=30):
     end = time.monotonic() + seconds
     while True:
@@ -269,13 +272,21 @@ def expect_history(*names):
     wait_for(f"the history to be {list(names)} (it is {shown()})", lambda: shown() == list(names), 10)
 
 
-def expect_done_sets(name, count):
+def expect_done_sets(workout, *expected):
+    """Checks exactly which sets are done, as (exercise, set number)."""
     phone.tap("History")
-    phone.tap(f"Open workout {name}")
+    phone.tap(f"Open workout {workout}")
     phone.see("Done")
-    done = sum(n.get("text") == "Done" for n in phone.nodes())
-    if done != count:
-        raise Failed(f"{name} has {done} finished sets, expected {count}")
+    texts = [n["text"] for n in phone.nodes() if n.get("text")]
+    done, exercise = [], None
+    for index, text in enumerate(texts):
+        # An exercise is its name, then for each set: number, values, Done or Skipped.
+        if texts[index + 1 : index + 2] == ["1"]:
+            exercise = text
+        elif text == "Done":
+            done.append((exercise, int(texts[index - 2])))
+    if done != list(expected):
+        raise Failed(f"The finished sets of {workout} are {done}, expected {list(expected)}")
     phone.back()
 
 
@@ -302,7 +313,7 @@ def test_finish():
     join()
     phone.see("Start Empty Workout", 60)
     expect_history("Push Day")
-    expect_done_sets("Push Day", 2)
+    expect_done_sets("Push Day", (BENCH, 1), (SHOULDER, 1))
 
 
 def test_discard():
@@ -339,7 +350,8 @@ def test_two_workouts():
     phone.see("Start Empty Workout")
     watch.gone("Resume Workout", 60)
     expect_history("Leg Day", "Push Day", "Push Day")
-    expect_done_sets("Leg Day", 1)
+    expect_done_sets("Leg Day", (SQUAT, 1))
+    expect_done_sets("Push Day", (BENCH, 1))  # the newest Push Day
 
 
 def test():
@@ -348,10 +360,12 @@ def test():
         name = run.__name__
         try:
             run()
-        except Failed as error:
-            for device in (phone, watch):
-                device.screenshot(name)
-            join()
+        except ERRORS as error:
+            for cleanup in (lambda: phone.screenshot(name), lambda: watch.screenshot(name), join):
+                try:
+                    cleanup()
+                except (*ERRORS, OSError) as problem:
+                    print(f"Could not clean up: {problem}")
             # The tests build on each other, so stop here.
             raise Failed(f"FAILED {name}: {error}\nScreenshots are in {SCREENSHOTS}") from None
         print(f"PASSED {name}", flush=True)
@@ -369,5 +383,5 @@ if __name__ == "__main__":
         sys.exit(__doc__)
     try:
         COMMANDS[command](*arguments)
-    except Failed as error:
+    except ERRORS as error:
         sys.exit(str(error))

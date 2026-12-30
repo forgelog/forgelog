@@ -65,7 +65,7 @@ python3 sync_e2e.py install /tmp/forgelog/forgelog-mobile-release.apk /tmp/forge
 python3 sync_e2e.py test
 ```
 
-The tests take 3 to 4 minutes. To test your own build, install its two APKs instead. Both must be signed with the same key, or Google does not let them talk to each other.
+The tests take about 4 minutes. To test your own build, install its two APKs instead. Both must be signed with the same key, or Google does not let them talk to each other.
 
 If a test fails, the script saves both screens in `screenshots/`.
 
