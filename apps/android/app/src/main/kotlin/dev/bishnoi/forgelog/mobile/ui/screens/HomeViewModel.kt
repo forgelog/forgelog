@@ -76,6 +76,9 @@ class HomeViewModel(private val services: AppServices) : ViewModel() {
     val listState = LazyListState()
 
     private var reloadRequestId = 0
+
+    /** The open workout that the alert on screen asks about, if it does. */
+    private var alertWorkoutId: String? = null
     private val unsubscribeSync: () -> Unit
 
     init {
@@ -108,6 +111,8 @@ class HomeViewModel(private val services: AppServices) : ViewModel() {
             if (!isCurrent()) return
             val rows = routines.map { HomeRoutineRow(it, routineMeta(it)) }
             mutableState.update { it.copy(hasActiveWorkout = active != null, routines = rows) }
+            // Its buttons would act on a workout that was closed meanwhile.
+            if (alertWorkoutId != null && alertWorkoutId != active?.id) dismissAlert()
         } catch (e: CancellationException) {
             if (isCurrent()) reloadRequestId += 1
             throw e
@@ -154,6 +159,7 @@ class HomeViewModel(private val services: AppServices) : ViewModel() {
             onOpenActiveWorkout(workoutId)
             return
         }
+        alertWorkoutId = workoutId
         mutableState.update {
             it.copy(
                 alert = ForgeAlertState(
@@ -188,10 +194,12 @@ class HomeViewModel(private val services: AppServices) : ViewModel() {
     }
 
     fun dismissAlert() {
+        alertWorkoutId = null
         mutableState.update { it.copy(alert = null) }
     }
 
     private fun showError(message: String) {
+        alertWorkoutId = null
         mutableState.update { it.copy(alert = ForgeAlertState("Error", message)) }
     }
 

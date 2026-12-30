@@ -59,7 +59,11 @@ class WorkoutConflictViewModel(private val services: AppServices) : ViewModel() 
         _conflict.value = null
         viewModelScope.launch {
             try {
-                if (services.activeWorkout().discardInFavourOf(discarded.id, kept.id)) onKept()
+                if (services.activeWorkout().discardInFavourOf(discarded.id, kept.id)) {
+                    onKept()
+                    // The other screens must notice that a workout is gone, as when the watch closes one.
+                    services.syncSignal.notifyApplied()
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

@@ -6,6 +6,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
@@ -14,6 +15,7 @@ import dev.bishnoi.forgelog.core.sync.PhoneWorkoutStore
 import dev.bishnoi.forgelog.mobile.LocalAppServices
 import dev.bishnoi.forgelog.mobile.support.AppServicesRule
 import dev.bishnoi.forgelog.mobile.ui.components.FakeThemeStore
+import dev.bishnoi.forgelog.mobile.ui.screens.seedRoutineWithBench
 import dev.bishnoi.forgelog.mobile.ui.theme.ForgeTheme
 import dev.bishnoi.forgelog.sync.NewExercise
 import dev.bishnoi.forgelog.sync.NewSet
@@ -102,6 +104,29 @@ class ForgeNavHostTest {
         waitForNoQuestion()
         rule.waitUntil(10_000) { rule.onAllNodesWithText("Push Day").fetchSemanticsNodes().isEmpty() }
         rule.onNodeWithText("Finish").assertExists()
+    }
+
+    @Test
+    fun `an open start-routine popup closes when its workout is deleted`() {
+        runBlocking {
+            app.store.seedRoutineWithBench("Pull Day")
+            app.store.runInTransaction { it.activeWorkouts.start(name = "Push Day", nowMs = 2_000) }
+        }
+        showApp()
+        waitForText("Pull Day")
+        rule.onNodeWithContentDescription("Start routine Pull Day").performClick()
+        waitForText("Workout in progress")
+
+        // Started before Push Day, so Push Day stays the one the phone would resume.
+        runBlocking { PhoneWorkoutStore(app.store).mergePeer(startWorkout("watch-w", 1_000, Writer.WATCH, "Leg Day")) }
+        app.services.syncSignal.notifyApplied()
+        waitForText(QUESTION)
+        rule.onNodeWithText("Keep watch").performClick()
+
+        rule.waitUntil(10_000) { activeIds() == listOf("watch-w") }
+        waitForNoQuestion()
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Workout in progress").fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithText("Resume Workout").assertExists()
     }
 
     @Test
