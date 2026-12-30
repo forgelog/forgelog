@@ -45,7 +45,7 @@
 
 ## Releasing
 
-- Raise `versionCode` and `versionName` in both apps' `build.gradle.kts` to the same version, and add `release-notes/<version>.txt` (at most 500 characters, shown to users on Google Play and on the GitHub release).
+- Set the same new `versionName` in both apps' `build.gradle.kts`, raise each app's own `versionCode` to match (0.3.1 is `361000301` on the phone and `362000301` on the watch), and add `release-notes/<version>.txt` (at most 500 characters, shown to users on Google Play and on the GitHub release).
 - Merging that to `main` publishes the GitHub release and sends it to closed testing on Google Play.
 - To go to production, run the Play Store workflow by hand with `target: production`. It releases the build already in closed testing; it never uploads one.
 - The Play Store workflow stops if Google is already reviewing something. Run it again later, or tick `restart_review` to replace that review.

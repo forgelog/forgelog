@@ -83,7 +83,7 @@ In the repository, go to Settings > Secrets and variables > Actions > Variables:
 
 ### 8. Check it
 
-Run the Play Store workflow on `main` with `dry_run` ticked, `closed-testing`, and a version that is already published on GitHub. It checks everything with Google and sends nothing.
+Run the Play Store workflow on `main` with `dry_run` ticked, `closed-testing`, and a version that is already published on GitHub. It prepares the release with Google (uploading the builds if Google doesn't have them yet) and checks it, then discards it. Nothing is sent for review or released.
 
 ## Signing key
 
@@ -100,7 +100,7 @@ If the upload key is lost, the app is not: Google holds the key that signs what 
 
 ## Releasing
 
-1. In a PR, raise `versionCode` and `versionName` in both apps to the same version, and add `release-notes/<version>.txt` (500 characters at most, shown to users).
+1. In a PR, set the same new `versionName` in both apps' `build.gradle.kts`, and give each app its own `versionCode`: target SDK, then `1` for phone or `2` for watch, then the version as six digits. With target SDK 36, version 0.3.1 is `361000301` on the phone and `362000301` on the watch. Also add `release-notes/<version>.txt` (500 characters at most, shown to users).
 2. Merge it. GitHub publishes the release and sends phone and watch to closed testing.
 3. When Google approves it, press Publish in Play Console > Publishing overview. Managed publishing is on, so nothing goes out before that. Publish releases everything that is approved and waiting, so check the list first.
 4. For production, go to Actions > Play Store > Run workflow, and choose `production` and the version. It releases the build that is already in closed testing.
